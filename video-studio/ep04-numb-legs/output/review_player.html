@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>EP04 逐镜头审片预览器</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0b1120; color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif;
+    display: flex; height: 100vh; overflow: hidden;
+  }
+  .player-pane {
+    flex: 0 0 460px; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; padding: 16px; background: #020617; border-right: 1px solid #1e293b;
+  }
+  video {
+    max-height: calc(100vh - 130px); max-width: 100%; border-radius: 14px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.65); background: #000;
+  }
+  .controls {
+    margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; align-items: center;
+  }
+  button {
+    background: #1e293b; color: #f8fafc; border: 1px solid #334155;
+    padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 13px;
+  }
+  button:hover { background: #334155; }
+  button.active { background: #0284c7; border-color: #38bdf8; }
+  .timecode {
+    margin-top: 8px; font-family: ui-monospace, monospace; font-size: 13px; color: #38bdf8;
+  }
+  .shots-pane {
+    flex: 1; padding: 20px 24px; overflow-y: auto;
+  }
+  h1 { font-size: 18px; margin-bottom: 6px; color: #f8fafc; }
+  .hint { font-size: 13px; color: #94a3b8; margin-bottom: 16px; }
+  .shot-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px;
+  }
+  .shot-card {
+    background: #111827; border: 1px solid #1f2937; border-radius: 10px;
+    padding: 11px 13px; cursor: pointer; transition: all 0.15s;
+  }
+  .shot-card:hover { border-color: #38bdf8; background: #172554; }
+  .shot-card.playing { border-color: #facc15; background: #1e293b; box-shadow: 0 0 0 1px #facc15; }
+  .shot-head { display: flex; justify-content: space-between; font-size: 12px; color: #38bdf8; font-weight: 700; margin-bottom: 4px; }
+  .shot-title { font-size: 14px; font-weight: 600; color: #f8fafc; margin-bottom: 3px; }
+  .shot-sub { font-size: 12px; color: #94a3b8; line-height: 1.4; }
+</style>
+</head>
+<body>
+  <div class="player-pane">
+    <video id="vid" src="./ep04_numb_legs_9x16.mp4" controls playsinline></video>
+    <div class="timecode" id="tc">00:00.00 | 帧 0 / 2225 | S01</div>
+    <div class="controls">
+      <button onclick="stepFrame(-1)">◀ 上一帧</button>
+      <button onclick="stepFrame(1)">下一帧 ▶</button>
+      <button onclick="setRate(0.5)" id="r05">0.5x</button>
+      <button onclick="setRate(1)" id="r10" class="active">1.0x</button>
+      <button onclick="setRate(1.5)" id="r15">1.5x</button>
+      <button onclick="toggleLoop()" id="loopBtn">单镜头循环: 关</button>
+    </div>
+  </div>
+  <div class="shots-pane">
+    <h1>EP04《假如腿麻时，每刷一下手机麻感翻一倍》逐镜头审片</h1>
+    <div class="hint">点击任意镜头卡片直接跳转；键盘 ← / → 逐帧微调，空格播放/暂停。发现想调的地方直接记下镜头编号（如 S05、S09）或秒数告诉我！</div>
+    <div class="shot-grid" id="grid"></div>
+  </div>
+
+<script>
+const SHOTS = [
+  { id: "S01", f0: 0,    f1: 111,  loc: "404 寝室门口", mult: "×1 → ×2",    desc: "走出厕所门 → 第1滑电视雪花初现" },
+  { id: "S02", f0: 112,  f1: 219,  loc: "404 寝室",     mult: "×4",         desc: "再刷一条 → 橡皮面条腿失衡摇晃" },
+  { id: "S03", f0: 220,  f1: 324,  loc: "404 寝室",     mult: "×8",         desc: "第3滑双膝离线 → 当场跪地手机滑出" },
+  { id: "S04", f0: 325,  f1: 426,  loc: "404 地板",     mult: "×16",        desc: "正面低机位趴地够手机 → 第4滑高压过载" },
+  { id: "S05", f0: 427,  f1: 631,  loc: "404 寝室",     mult: "×32 → ×64",  desc: "人形电动扫地机贴地擦过端脸盆室友" },
+  { id: "S06", f0: 632,  f1: 793,  loc: "宿舍楼梯间",   mult: "×256→×2048", desc: "滚下楼梯鼻尖被动连刷3条 → 手机毫发无损" },
+  { id: "S07", f0: 794,  f1: 928,  loc: "校园操场",     mult: "×1.6万",     desc: "操场磁悬浮120码漂移超车惊呆跑者" },
+  { id: "S08", f0: 929,  f1: 1054, loc: "校门口",       mult: "×26万",      desc: "路过熄火电瓶车 → 100%免费无线超充起飞" },
+  { id: "S09", f0: 1055, f1: 1157, loc: "城市大道",     mult: "×104万",     desc: "全城信号被接管，红绿灯汽车跟着腿抖" },
+  { id: "S10", f0: 1158, f1: 1258, loc: "城市大道",     mult: "×419万",     desc: "前方高能微距特写：4cm小石子 + 瞳孔地震" },
+  { id: "S11", f0: 1259, f1: 1449, loc: "平流层上空",   mult: "×419万",     desc: "叮——轰！雪花冲击波 → 灵魂先去火星火箭升空" },
+  { id: "S12", f0: 1450, f1: 1650, loc: "近地轨道",     mult: "×6700万→2.6亿", desc: "全球电视雪花环 → 太空5G满格继续刷" },
+  { id: "S13", f0: 1651, f1: 1875, loc: "国际空间站",   mult: "×2.6亿",     desc: "宇航员惊呆 + 窗外顺手点赞 + 流星返航砸回404" },
+  { id: "S14", f0: 1876, f1: 1950, loc: "404 寝室",     mult: "×0 恢复",    desc: "雪花清零恢复正常！开心起跳放下手机" },
+  { id: "S15", f0: 1951, f1: 2076, loc: "404 寝室",     mult: "定音鼓悬念", desc: "手机亮起《下集更精彩》3.5秒灵魂纠结推镜" },
+  { id: "S16", f0: 2077, f1: 2094, loc: "404 寝室",     mult: "最终重击!",  desc: "微距大拇指终极一滑！" },
+  { id: "S17", f0: 2095, f1: 2225, loc: "404 地板",     mult: "×2!! 静音",  desc: "全静音啪叽扑地机械连滑：腿麻可以治，手欠真没救" }
+];
+
+const vid = document.getElementById('vid');
+const tc = document.getElementById('tc');
+const grid = document.getElementById('grid');
+let loopShot = false;
+let activeShot = SHOTS[0];
+
+function fmt(sec) {
+  const m = Math.floor(sec / 60);
+  const s = (sec % 60).toFixed(2).padStart(5, '0');
+  return `${String(m).padStart(2,'0')}:${s}`;
+}
+
+SHOTS.forEach((sh, idx) => {
+  const div = document.createElement('div');
+  div.className = 'shot-card';
+  div.id = 'card-' + idx;
+  div.innerHTML = `
+    <div class="shot-head"><span>${sh.id} · ${sh.loc}</span><span>${fmt(sh.f0/30)} - ${fmt(sh.f1/30)}</span></div>
+    <div class="shot-title">${sh.mult}</div>
+    <div class="shot-sub">${sh.desc}</div>
+  `;
+  div.onclick = () => {
+    activeShot = sh;
+    vid.currentTime = sh.f0 / 30.0 + 0.002;
+    vid.play();
+  };
+  grid.appendChild(div);
+});
+
+vid.addEventListener('timeupdate', () => {
+  const f = Math.min(2225, Math.round(vid.currentTime * 30));
+  let curIdx = 0;
+  SHOTS.forEach((sh, idx) => {
+    const el = document.getElementById('card-' + idx);
+    if (f >= sh.f0 && f <= sh.f1) {
+      curIdx = idx;
+      el.classList.add('playing');
+    } else {
+      el.classList.remove('playing');
+    }
+  });
+  if (loopShot && activeShot && f >= activeShot.f1) {
+    vid.currentTime = activeShot.f0 / 30.0 + 0.002;
+  }
+  tc.textContent = `${fmt(vid.currentTime)} | 帧 ${f} / 2225 | ${SHOTS[curIdx].id} (${SHOTS[curIdx].loc})`;
+});
+
+function stepFrame(d) {
+  vid.pause();
+  vid.currentTime = Math.max(0, Math.min(2225/30, vid.currentTime + d / 30.0));
+}
+function setRate(r) {
+  vid.playbackRate = r;
+  ['r05','r10','r15'].forEach(id => document.getElementById(id).classList.remove('active'));
+  document.getElementById(r===0.5?'r05':r===1?'r10':'r15').classList.add('active');
+}
+function toggleLoop() {
+  loopShot = !loopShot;
+  document.getElementById('loopBtn').textContent = '单镜头循环: ' + (loopShot ? '开' : '关');
+  document.getElementById('loopBtn').classList.toggle('active', loopShot);
+}
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'ArrowLeft') { e.preventDefault(); stepFrame(-1); }
+  if (e.code === 'ArrowRight') { e.preventDefault(); stepFrame(1); }
+  if (e.code === 'Space') { e.preventDefault(); vid.paused ? vid.play() : vid.pause(); }
+});
+</script>
+</body>
+</html>

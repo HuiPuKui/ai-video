@@ -1,0 +1,173 @@
+{
+  "source": "/Users/huipukui/Desktop/AllFile/video-studio/ep01-phone-heat/audio/bgm/hall_of_the_mountain_king.mp3",
+  "hall_start_raw_s": 75.13,
+  "phrases": [
+    {
+      "phrase": 1,
+      "raw_start": 75.13,
+      "raw_mid": 78.8,
+      "raw_end": 82.47,
+      "video_start": 0.0,
+      "video_mid": 3.67,
+      "video_end": 7.34,
+      "dur": 7.34
+    },
+    {
+      "phrase": 2,
+      "raw_start": 82.47,
+      "raw_mid": 85.905,
+      "raw_end": 89.34,
+      "video_start": 7.34,
+      "video_mid": 10.775,
+      "video_end": 14.21,
+      "dur": 6.87
+    },
+    {
+      "phrase": 3,
+      "raw_start": 89.4,
+      "raw_mid": 92.491,
+      "raw_end": 95.581,
+      "video_start": 14.27,
+      "video_mid": 17.361,
+      "video_end": 20.451,
+      "dur": 6.181
+    },
+    {
+      "phrase": 4,
+      "raw_start": 95.761,
+      "raw_mid": 98.62,
+      "raw_end": 101.479,
+      "video_start": 20.631,
+      "video_mid": 23.49,
+      "video_end": 26.349,
+      "dur": 5.718
+    },
+    {
+      "phrase": 5,
+      "raw_start": 101.569,
+      "raw_mid": 103.742,
+      "raw_end": 105.914,
+      "video_start": 26.439,
+      "video_mid": 28.612,
+      "video_end": 30.784,
+      "dur": 4.345
+    },
+    {
+      "phrase": 6,
+      "raw_start": 106.094,
+      "raw_mid": 108.286,
+      "raw_end": 110.477,
+      "video_start": 30.964,
+      "video_mid": 33.156,
+      "video_end": 35.347,
+      "dur": 4.383
+    },
+    {
+      "phrase": 7,
+      "raw_start": 110.297,
+      "raw_mid": 112.082,
+      "raw_end": 113.868,
+      "video_start": 35.167,
+      "video_mid": 36.952,
+      "video_end": 38.738,
+      "dur": 3.571
+    },
+    {
+      "phrase": 8,
+      "raw_start": 113.718,
+      "raw_mid": 115.488,
+      "raw_end": 117.258,
+      "video_start": 38.588,
+      "video_mid": 40.358,
+      "video_end": 42.128,
+      "dur": 3.54
+    },
+    {
+      "phrase": 9,
+      "raw_start": 117.078,
+      "raw_mid": 118.728,
+      "raw_end": 120.378,
+      "video_start": 41.948,
+      "video_mid": 43.598,
+      "video_end": 45.248,
+      "dur": 3.3
+    },
+    {
+      "phrase": 10,
+      "raw_start": 120.288,
+      "raw_mid": 121.968,
+      "raw_end": 123.648,
+      "video_start": 45.158,
+      "video_mid": 46.838,
+      "video_end": 48.518,
+      "dur": 3.36
+    },
+    {
+      "phrase": 11,
+      "raw_start": 123.468,
+      "raw_mid": 125.118,
+      "raw_end": 126.768,
+      "video_start": 48.338,
+      "video_mid": 49.988,
+      "video_end": 51.638,
+      "dur": 3.3
+    },
+    {
+      "phrase": 12,
+      "raw_start": 126.768,
+      "raw_mid": 128.448,
+      "raw_end": 130.128,
+      "video_start": 51.638,
+      "video_mid": 53.318,
+      "video_end": 54.998,
+      "dur": 3.36
+    }
+  ],
+  "coda_smashes": [
+    {
+      "name": "SMASH_1",
+      "raw_s": 130.14,
+      "video_s": 55.01
+    },
+    {
+      "name": "SMASH_2",
+      "raw_s": 130.84,
+      "video_s": 55.71
+    },
+    {
+      "name": "SMASH_3",
+      "raw_s": 133.8,
+      "video_s": 58.67
+    },
+    {
+      "name": "SMASH_4",
+      "raw_s": 134.75,
+      "video_s": 59.62
+    },
+    {
+      "name": "SMASH_5",
+      "raw_s": 137.67,
+      "video_s": 62.54
+    },
+    {
+      "name": "SMASH_6",
+      "raw_s": 138.65,
+      "video_s": 63.52
+    },
+    {
+      "name": "SMASH_7",
+      "raw_s": 139.57,
+      "video_s": 64.44
+    },
+    {
+      "name": "SMASH_8",
+      "raw_s": 143.38,
+      "video_s": 68.25
+    },
+    {
+      "name": "SMASH_9",
+      "raw_s": 144.33,
+      "video_s": 69.2
+    }
+  ]
+}

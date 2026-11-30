@@ -1,0 +1,71 @@
+{
+  "total_duration": 10.0,
+  "fps": 30,
+  "total_frames": 300,
+  "beat_frames": {
+    "swipe1": 15,
+    "cut_s02_03min": 45,
+    "clock_05min": 59,
+    "cut_s03_static_snap": 89,
+    "cut_s04_eye_dart": 118,
+    "grit_stand_prep": 148,
+    "music_stop_push": 163,
+    "cut_s05_noodle_drop": 198,
+    "floor_splat": 223,
+    "phone_catch": 228,
+    "cut_s06_paper_reveal": 249,
+    "dolly_zoom_start": 255,
+    "dolly_zoom_end": 295
+  },
+  "impact_frames": [
+    45,
+    59,
+    89,
+    118,
+    198,
+    223,
+    255
+  ],
+  "glitch_ranges": [
+    [
+      89,
+      102
+    ],
+    [
+      198,
+      206
+    ]
+  ],
+  "subs": [
+    {
+      "frame": 2,
+      "end_frame": 61,
+      "text": "蹲坑每多1分钟，<hl>腿麻翻倍！</hl>"
+    },
+    {
+      "frame": 59,
+      "end_frame": 92,
+      "text": "5分钟了，<hl>再刷最后一条！</hl>"
+    },
+    {
+      "frame": 89,
+      "end_frame": 147,
+      "text": "低头一看，<hl>双腿变电视雪花！</hl>"
+    },
+    {
+      "frame": 148,
+      "end_frame": 198,
+      "text": "小场面，<hl>咬牙硬站起来！</hl>"
+    },
+    {
+      "frame": 198,
+      "end_frame": 251,
+      "text": "完了！<hl>面条腿当场劈叉！</hl>"
+    },
+    {
+      "frame": 248,
+      "end_frame": 302,
+      "text": "手机没摔，<hl>卷纸咋飞这么远？！</hl>"
+    }
+  ]
+}
