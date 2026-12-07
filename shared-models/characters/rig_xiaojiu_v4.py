@@ -542,11 +542,16 @@ def create_xiaojiu_v4(name='XiaojiuV4', col=None):
     # 7. CHEEKY GRIN ('咧嘴呲牙坏笑' — silky smooth 2x-supersampled curved face-hugging decal!):
     m_cgrin = make_empty(f'{p}m_cheeky_grin', (0.0, -0.2585, mz + 0.008), parent=head_sq, col=col)
     grin_tex = Path(__file__).resolve().parent.parent / 'frames' / 'textures_ep07' / 'cheeky_grin.png'
-    _make_curved_decal_y(
-        f'{p}m_cg_decal', grin_tex,
-        width=0.188, height=0.094, curve_x=0.004, curve_z=0.002,
-        loc=(0.0, 0.0, 0.0), parent=m_cgrin, col=col,
-    )
+    if grin_tex.exists():
+        _make_curved_decal_y(
+            f'{p}m_cg_decal', grin_tex,
+            width=0.188, height=0.094, curve_x=0.004, curve_z=0.002,
+            loc=(0.0, 0.0, 0.0), parent=m_cgrin, col=col,
+        )
+    else:
+        # Safe procedural fallback when textures_ep07/cheeky_grin.png is absent
+        make_rbox(f'{p}m_cg_bg', (0.150, 0.022, 0.058), bevel=0.024, loc=(0, 0, 0), mat=m_dark, parent=m_cgrin, col=col)
+        make_rbox(f'{p}m_cg_th', (0.130, 0.025, 0.036), bevel=0.014, loc=(0, -0.004, 0.002), mat=m_white, parent=m_cgrin, col=col)
 
     face['mouths'] = {
         'evil_smirk': m_evil,
