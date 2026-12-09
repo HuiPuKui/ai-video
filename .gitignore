@@ -19,3 +19,7 @@ renders/
 previews/
 tmp/
 temp/
+
+# Downloaded third-party CC0 assets & heavy master working blends (regenerated via scripts)
+episodes/*/assets/
+episodes/*/master_*.blend
