@@ -10,6 +10,21 @@
 
 ---
 
+## 零、防跨会话漂移：已锁定的 6 张核心视觉概念图（回家开工 AI 必读！）
+
+> **⚠️ 给后续新会话 AI 的最高约束**：在编写建模、材质、布光、Mixamo 工友绑定或合成代码前，**必须先用 `read_file` 查阅 `storyboard_refs/` 下的全部 6 张锁定概念图与 `official_sprites/` 官方原版像素贴图**，严禁自行发挥导致画风、色调或解剖结构漂移！
+
+| 概念图文件 | 对应镜头 / 用途 | 必须严格对齐的视觉与建模锚点 |
+|---|---|---|
+| [ref_01_eow_anatomy_sheet.jpg](storyboard_refs/ref_01_eow_anatomy_sheet.jpg) | **Boss 与道具建模四视图** *(可直接裁剪喂给混元 3D / Tripo 图生 3D！)* | 灰紫褐湿润几丁质腐肉表皮 + 枯黄弯曲骨质大颚与双内齿 + **每节严格 5 颗黄绿复眼（1 大 4 小）** + 尖尾刺（Blender 中将尾节两颗副眼调成左右对称倒三角）+ 黑檀石上裂开紫雾暗影珠、深靛紫暗影鳞片、酸绿魔唾液 |
+| [ref_02_s01_s02_mine_coworker_blast.jpg](storyboard_refs/ref_02_s01_s02_mine_coworker_blast.jpg) | **`S01/S02` 矿井环境 + 工友角色基准 + 暗影珠碎壳** | 木支架拱形湿润矿道 + 铁轨泥洼 + **暖橙防爆壁灯**（保手机端清晰度）+ **全副武装工友基准**（黄色安全帽头灯 + 护目镜 + 防尘呼吸面罩 + 黑色头套 **0 裸露人脸** + 沾泥荧光黄反光背心 + 厚手套）+ 铁镐/红纸雷管 + 炸穿黑檀石露出冒紫烟碎裂暗影珠与两侧两颗旧碎壳 |
+| [ref_03_s04_tunnel_of_eyes_cover.jpg](storyboard_refs/ref_03_s04_tunnel_of_eyes_cover.jpg) | **`S04` 视觉错觉核爆 + 悬念版封面基准图** | 工友背影在左前踉跄后退，冷白头灯照向漆黑矿道纵深——整条紫褐色“隧道拱壁”实为盘绕成环的世界吞噬怪，**密密麻麻几十颗粘液反光的黄绿复眼齐刷刷盯死矿道口**，伴随微弱毒绿雾气 |
+| [ref_04_s05_dave_yellow_boss_card.jpg](storyboard_refs/ref_04_s05_dave_yellow_boss_card.jpg) | **`S05` 1.4 秒《潜水员戴夫》式警示黄定格卡 + 高点击封面直接可用原图！** | 做旧工业警示黄 `#E8B923` + 斜切黑黄警示条 + 粗砺胶片颗粒 + 世吞破木梁张颚咆哮居中偏右 + 左侧四层精准中英印章字（`[!] 异常实体确认 // 07号矿井` / `世界吞噬怪` / `EATER OF WORLDS` / `检测到 72 处独立生命体征`）— **零错字，可直接用于正片 1.4s 切入帧与 B 站主封面！** |
+| [ref_05_s06_split_pincer_ambush.jpg](storyboard_refs/ref_05_s06_split_pincer_ambush.jpg) | **`S06` 1 变 2 分裂夹击工友高潮定调** | 右侧矿道岩壁炸裂碎木飞溅，分裂出的第二条世吞巨首张开枯黄骨颚喷吐酸绿魔唾液迎面撞飞全副武装工友，其黄色安全帽脱飞滚落铁轨、冷白头灯光束在泥水与暗紫鳞片间乱扫 |
+| [ref_06_s07_corruption_spread_ending.jpg](storyboard_refs/ref_06_s07_corruption_spread_ending.jpg) | **`S07` 摔地头盔 + 紫石活体「腐化蔓延」阴冷收尾** | 贴地泥洼倾斜视角：工友带裂痕的黄色安全帽倒在铁轨旁，残存头灯光束直照右侧灰岩壁与泥地暗紫鳞片，**发光暗紫色腐化岩脉与菌丝正顺着湿润普通石壁向外活体吞噬扩散**，远处孤悬一盏暖橙矿灯 |
+
+---
+
 ## 一、官方像素贴图与 3D 建模解剖红线（严禁漂移）
 
 > 已从 Terraria Wiki 拉取全套 28 张官方原版像素贴图存至 [official_sprites](official_sprites/)（总览拼图：[Eater_of_Worlds_full_zoom.png](official_sprites/Eater_of_Worlds_full_zoom.png) · [EOW_SPRITE_REFERENCE_SHEET.png](official_sprites/EOW_SPRITE_REFERENCE_SHEET.png)）。
