@@ -28,13 +28,13 @@ import bpy
 import numpy as np
 from mathutils import Vector, Matrix, Euler, Quaternion
 
-EP_DIR = r"c:\github\ai-video\episodes\terraria-archive-02-eow"
+EP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_CHAR_FBX = os.path.join(EP_DIR, "assets", "miner", "raw", "Gas_Mask.fbx")
 ANIM_DIR = os.path.join(EP_DIR, "assets", "miner", "animations")
 PICKAXE_GLTF = os.path.join(EP_DIR, "assets", "props", "picke_dirty_01", "picke_dirty_01_2k.gltf")
 OUT_RIG_BLEND = os.path.join(EP_DIR, "assets", "miner", "laozhou_miner_rig.blend")
 OUT_PREVIEW_BLEND = os.path.join(EP_DIR, "laozhou_preview.blend")
-SCRATCH_DIR = r"C:\Users\11374\.gemini\antigravity\brain\cc5ff0b9-0d14-4866-94d8-0dab676fefd6\scratch"
+SCRATCH_DIR = os.path.join(EP_DIR, "previews")
 os.makedirs(SCRATCH_DIR, exist_ok=True)
 
 

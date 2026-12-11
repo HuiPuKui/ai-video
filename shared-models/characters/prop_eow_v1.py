@@ -28,9 +28,16 @@ import bmesh
 import bpy
 from mathutils import Vector, Matrix
 
-EP_DIR = r"c:\github\ai-video\episodes\terraria-archive-02-eow"
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+_CANDIDATE_EP = os.path.dirname(_THIS_DIR)
+if os.path.basename(_CANDIDATE_EP) == "terraria-archive-02-eow":
+    EP_DIR = _CANDIDATE_EP
+else:
+    EP_DIR = os.path.join(os.path.dirname(os.path.dirname(_THIS_DIR)), "episodes", "terraria-archive-02-eow")
+    if not os.path.isdir(EP_DIR):
+        EP_DIR = _THIS_DIR
 OUT_SHOWCASE_BLEND = os.path.join(EP_DIR, "eow_showcase.blend")
-SCRATCH_DIR = r"C:\Users\11374\.gemini\antigravity\brain\cc5ff0b9-0d14-4866-94d8-0dab676fefd6\scratch"
+SCRATCH_DIR = os.path.join(EP_DIR, "previews")
 os.makedirs(SCRATCH_DIR, exist_ok=True)
 
 

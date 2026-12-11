@@ -32,12 +32,12 @@ import bmesh
 import bpy
 from mathutils import Vector, Matrix, Euler
 
-EP_DIR = r"c:\github\ai-video\episodes\terraria-archive-02-eow"
+EP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PBR_TEX_DIR = os.path.join(EP_DIR, "assets", "mine_pbr", "textures")
 PBR_MOD_DIR = os.path.join(EP_DIR, "assets", "mine_pbr", "models")
 LAOZHOU_RIG_BLEND = os.path.join(EP_DIR, "assets", "miner", "laozhou_miner_rig.blend")
 OUT_MINE_BLEND = os.path.join(EP_DIR, "master_mine_v1.blend")
-SCRATCH_DIR = r"C:\Users\11374\.gemini\antigravity\brain\cc5ff0b9-0d14-4866-94d8-0dab676fefd6\scratch"
+SCRATCH_DIR = os.path.join(EP_DIR, "previews")
 os.makedirs(SCRATCH_DIR, exist_ok=True)
 
 
