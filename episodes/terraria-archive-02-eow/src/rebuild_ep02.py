@@ -4,11 +4,15 @@ Cross-Platform (macOS & Windows) One-Click Asset Sync & Scene Rebuilder for EP02
 Episode: 《“别往前照，那不是矿道。”【泰拉瑞亚现实异常档案 #02】》
 
 Usage (works identically on macOS & Windows):
-  python3 episodes/terraria-archive-02-eow/src/rebuild_ep02.py
+  python episodes/terraria-archive-02-eow/src/rebuild_ep02.py
 
 Options:
   --download-only   Only download missing third-party assets (skip Blender builds)
   --skip-download   Skip asset downloads (assume assets/ already populated)
+  --shots-only      Only rebuild shot01..shot07 .blend files (requires master_mine_v1.blend)
+  --no-shots        Only rebuild base rig & master_mine_v1.blend (skip shot01..shot07)
+  --shot N [N ...]  Only rebuild specific shot numbers (e.g. --shot 4 5 6 7)
+  --with-previews   Also render fast draft preview JPGs while building shots (slower)
   --all             Also regenerate eow_showcase.blend (already tracked in git)
   --blender PATH    Explicit path to Blender executable
   --verify-urls     Dry-run check that all remote download URLs are reachable
@@ -273,16 +277,35 @@ def find_blender(explicit_path=None):
     )
 
 
-def run_blender_script(blender_bin, script_name):
+# Ordered shot builder scripts (S05 depends on S04; S07 depends on S06!)
+SHOT_SCRIPTS = [
+    (1, "shot01_blast_ebonstone_build.py",       os.path.join("shots", "shot01_blast_ebonstone.blend")),
+    (2, "shot02_shadow_orb_quake_build.py",      os.path.join("shots", "shot02_shadow_orb_quake.blend")),
+    (3, "shot03_terminal_alert_build.py",        os.path.join("shots", "shot03_terminal_alert.blend")),
+    (4, "shot04_winding_eyes_reveal_build.py",   os.path.join("shots", "shot04_winding_eyes_reveal.blend")),
+    (5, "shot05_yellow_boss_card_build.py",      os.path.join("shots", "shot05_yellow_boss_card.blend")),
+    (6, "shot06_run_split_blockade_build.py",    os.path.join("shots", "shot06_run_split_blockade.blend")),
+    (7, "shot07_corruption_spread_build.py",     os.path.join("shots", "shot07_corruption_spread.blend")),
+]
+
+
+def run_blender_script(blender_bin, script_name, extra_env=None):
     script_path = os.path.join(SRC_DIR, script_name)
+    env = os.environ.copy()
+    if extra_env:
+        env.update(extra_env)
     print(f"\n>>> Running Blender: {script_name}")
-    subprocess.run([blender_bin, "--background", "--python", script_path], check=True)
+    subprocess.run([blender_bin, "--background", "--python-exit-code", "1", "--python", script_path], check=True, env=env)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="EP02 Cross-Platform Asset Sync & Blender Scene Rebuilder")
+    parser = argparse.ArgumentParser(description="EP02 Cross-Platform Asset Sync & Full 7-Shot Blender Rebuilder")
     parser.add_argument("--download-only", action="store_true", help="Only download missing assets")
     parser.add_argument("--skip-download", action="store_true", help="Skip asset downloads")
+    parser.add_argument("--shots-only", action="store_true", help="Only rebuild shot01..shot07 (skip downloads & master mine)")
+    parser.add_argument("--no-shots", action="store_true", help="Only rebuild base rig & master_mine_v1.blend")
+    parser.add_argument("--shot", type=int, nargs="+", default=None, help="Only rebuild specific shot numbers (e.g. --shot 4 5)")
+    parser.add_argument("--with-previews", action="store_true", help="Render draft preview JPGs during shot rebuilds")
     parser.add_argument("--all", action="store_true", help="Also regenerate eow_showcase.blend")
     parser.add_argument("--blender", type=str, default=None, help="Explicit path to Blender binary")
     parser.add_argument("--verify-urls", action="store_true", help="Verify remote URLs without writing")
@@ -291,29 +314,44 @@ def main():
     print(f"=== EP02 Cross-Platform Rebuilder ({platform.system()} / {platform.machine()}) ===")
     print(f"Episode dir: {EP_DIR}")
 
-    if not args.skip_download:
+    if not args.skip_download and not args.shots_only:
         sync_all_assets(verify_only=args.verify_urls)
 
     if args.download_only or args.verify_urls:
         print("\nDone (download/verify only).")
         return
 
-    print("\n[Step 2/2] Rebuilding Blender Scenes...")
     blender_bin = find_blender(args.blender)
     print(f"  Using Blender: {blender_bin}")
 
-    run_blender_script(blender_bin, "build_laozhou_miner.py")
-    run_blender_script(blender_bin, "mine_tunnel_kit.py")
-    if args.all or not os.path.isfile(os.path.join(EP_DIR, "eow_showcase.blend")):
-        run_blender_script(blender_bin, "prop_eow_v1.py")
+    if not args.shots_only:
+        print("\n[Step 2/3] Rebuilding Base Character Rig & Master Mine Scene...")
+        run_blender_script(blender_bin, "build_laozhou_miner.py")
+        run_blender_script(blender_bin, "mine_tunnel_kit.py")
+        if args.all or not os.path.isfile(os.path.join(EP_DIR, "eow_showcase.blend")):
+            run_blender_script(blender_bin, "prop_eow_v1.py")
+
+    if not args.no_shots:
+        print("\n[Step 3/3] Rebuilding EP02 Shot Files (S01..S07)...")
+        shot_env = {} if args.with_previews else {"EP02_SKIP_PREVIEWS": "1"}
+        selected = set(args.shot) if args.shot else None
+        # Auto-include upstream dependencies if user requested S05 without S04, or S07 without S06!
+        if selected:
+            if 5 in selected and not os.path.isfile(os.path.join(EP_DIR, "shots", "shot04_winding_eyes_reveal.blend")):
+                selected.add(4)
+            if 7 in selected and not os.path.isfile(os.path.join(EP_DIR, "shots", "shot06_run_split_blockade.blend")):
+                selected.add(6)
+        for num, script_name, _ in SHOT_SCRIPTS:
+            if selected is None or num in selected:
+                run_blender_script(blender_bin, script_name, extra_env=shot_env)
 
     print("\n=== ALL EP02 BLEND FILES READY! ===")
-    for fn in [
+    check_files = [
         os.path.join("assets", "miner", "laozhou_miner_rig.blend"),
-        "laozhou_preview.blend",
         "master_mine_v1.blend",
         "eow_showcase.blend",
-    ]:
+    ] + [out_rel for _, _, out_rel in SHOT_SCRIPTS]
+    for fn in check_files:
         p = os.path.join(EP_DIR, fn)
         if os.path.isfile(p):
             mb = os.path.getsize(p) / (1024 * 1024)

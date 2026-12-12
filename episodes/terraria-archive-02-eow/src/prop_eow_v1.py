@@ -134,7 +134,7 @@ def make_eow_chitin_flesh_mat(name="EoW_ChitinFlesh_Mat"):
         return bpy.data.materials[name]
     mat = bpy.data.materials.new(name)
     nt = mat.node_tree
-    bsdf = nt.nodes.get("Principled BSDF")
+    bsdf = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
 
     tc = nt.nodes.new("ShaderNodeTexCoord")
     geom = nt.nodes.new("ShaderNodeNewGeometry")
@@ -293,7 +293,7 @@ def make_eow_eyelid_rim_mat(name="EoW_EyelidRim_Mat"):
         return bpy.data.materials[name]
     mat = bpy.data.materials.new(name)
     nt = mat.node_tree
-    bsdf = nt.nodes.get("Principled BSDF")
+    bsdf = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
 
     tc = nt.nodes.new("ShaderNodeTexCoord")
     sep = nt.nodes.new("ShaderNodeSeparateXYZ")
@@ -371,7 +371,7 @@ def make_eow_inner_maw_mat(name="EoW_InnerMaw_Mat"):
         return bpy.data.materials[name]
     mat = bpy.data.materials.new(name)
     nt = mat.node_tree
-    bsdf = nt.nodes.get("Principled BSDF")
+    bsdf = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
     tc = nt.nodes.new("ShaderNodeTexCoord")
     n1 = nt.nodes.new("ShaderNodeTexNoise")
     n1.inputs["Scale"].default_value = 11.0
@@ -399,7 +399,7 @@ def make_eow_bone_mandible_mat(name="EoW_BoneMandible_Mat", is_spine=False):
         return bpy.data.materials[name]
     mat = bpy.data.materials.new(name)
     nt = mat.node_tree
-    bsdf = nt.nodes.get("Principled BSDF")
+    bsdf = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
 
     tc = nt.nodes.new("ShaderNodeTexCoord")
     sep = nt.nodes.new("ShaderNodeSeparateXYZ")
@@ -485,7 +485,7 @@ def make_eow_eyeball_mat(name="EoW_Eyeball_YellowGreen_Mat", awake_glow=0.22):
         return bpy.data.materials[name]
     mat = bpy.data.materials.new(name)
     nt = mat.node_tree
-    bsdf = nt.nodes.get("Principled BSDF")
+    bsdf = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
 
     tc = nt.nodes.new("ShaderNodeTexCoord")
     sub_c = nt.nodes.new("ShaderNodeVectorMath")
@@ -1350,7 +1350,7 @@ def spawn_eow_worm_on_curve(name, curve_obj, assets, col, n_body=70, seg_scale=1
 def build_showcase_studio(scene, col_stage):
     world = bpy.data.worlds.new("EoW_StudioWorld")
     scene.world = world
-    bg = world.node_tree.nodes.get("Background")
+    bg = next((n for n in world.node_tree.nodes if n.type == 'BACKGROUND'), None)
     if bg:
         bg.inputs[0].default_value = hex_rgba("#13161C")
         bg.inputs[1].default_value = 0.50
@@ -1359,7 +1359,7 @@ def build_showcase_studio(scene, col_stage):
     fl = bpy.context.active_object
     fl.name = "Studio_Floor"
     fmat = bpy.data.materials.new("Studio_DarkSlateFloor_Mat")
-    bsdf = fmat.node_tree.nodes.get("Principled BSDF")
+    bsdf = next((n for n in fmat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
     bsdf.inputs["Base Color"].default_value = hex_rgba("#171A20")
     bsdf.inputs["Roughness"].default_value = 0.88
     bsdf.inputs["Specular IOR Level"].default_value = 0.12
@@ -1398,7 +1398,7 @@ def build_showcase_studio(scene, col_stage):
     post.scale = (0.08, 0.08, 1.75)
     bpy.ops.object.transform_apply(scale=True)
     pmat = bpy.data.materials.new("ScaleRef_Yellow")
-    pmat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.85, 0.62, 0.04, 1.0)
+    next(n for n in pmat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs["Base Color"].default_value = (0.85, 0.62, 0.04, 1.0)
     post.data.materials.append(pmat)
     for c in list(post.users_collection):
         c.objects.unlink(post)

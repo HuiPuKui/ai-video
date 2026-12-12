@@ -460,7 +460,7 @@ def setup_miner_materials(mesh_obj, vest_mat_idx, vest_mat, gloves_mat):
 
     # 0) Miner_WorkGloves_Mat (weathered tan leather work gloves)
     gnt = gloves_mat.node_tree
-    gbsdf = gnt.nodes.get("Principled BSDF")
+    gbsdf = next((n for n in gnt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
     gtc = gnt.nodes.new("ShaderNodeTexCoord")
     gn = gnt.nodes.new("ShaderNodeTexNoise")
     gn.inputs["Scale"].default_value = 18.0
@@ -652,7 +652,7 @@ def setup_miner_materials(mesh_obj, vest_mat_idx, vest_mat, gloves_mat):
 def make_weathered_yellow_helmet_mat():
     mat = bpy.data.materials.new("Miner_YellowHardHat_Mat")
     nt = mat.node_tree
-    bsdf = nt.nodes.get("Principled BSDF")
+    bsdf = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
 
     tex_coord = nt.nodes.new("ShaderNodeTexCoord")
     noise1 = nt.nodes.new("ShaderNodeTexNoise")
@@ -696,7 +696,7 @@ def make_weathered_yellow_helmet_mat():
 
 def make_simple_pbr(name, color, roughness=0.5, metallic=0.0, emission=None, em_strength=0.0):
     mat = bpy.data.materials.new(name)
-    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf = next((n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
     bsdf.inputs["Base Color"].default_value = (*color, 1.0)
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = metallic
@@ -1820,7 +1820,7 @@ def build_preview_stage(scene, col_stage):
 
     fmat = bpy.data.materials.new("Stage_WetGravel_Mat")
     fnt = fmat.node_tree
-    fbsdf = fnt.nodes.get("Principled BSDF")
+    fbsdf = next((n for n in fnt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
     tc = fnt.nodes.new("ShaderNodeTexCoord")
     n1 = fnt.nodes.new("ShaderNodeTexNoise")
     n1.inputs["Scale"].default_value = 9.0
@@ -1889,7 +1889,7 @@ def build_preview_stage(scene, col_stage):
 
     world = bpy.data.worlds.new("MinePreviewWorld")
     scene.world = world
-    bg = world.node_tree.nodes.get("Background")
+    bg = next((n for n in world.node_tree.nodes if n.type == 'BACKGROUND'), None)
     if bg:
         bg.inputs[0].default_value = (0.025, 0.030, 0.042, 1.0)
         bg.inputs[1].default_value = 0.65

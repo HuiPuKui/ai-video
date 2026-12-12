@@ -462,7 +462,7 @@ def make_ebonstone_mat():
 def make_water_puddle_mat():
     mat = bpy.data.materials.new("Mine_WaterPuddle_Mat")
     nt = mat.node_tree
-    bsdf = nt.nodes.get("Principled BSDF")
+    bsdf = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
     bsdf.inputs["Base Color"].default_value = (0.045, 0.038, 0.030, 1.0)  # Muddy shallow water (never pitch-black void!)
     bsdf.inputs["Roughness"].default_value = 0.06
     bsdf.inputs["IOR"].default_value = 1.333
@@ -486,7 +486,7 @@ def make_water_puddle_mat():
 def make_shadow_orb_mat(glow_strength=4.2):
     mat = bpy.data.materials.new(f"ShadowOrb_Crystal_Mat_{glow_strength:.1f}")
     nt = mat.node_tree
-    bsdf = nt.nodes.get("Principled BSDF")
+    bsdf = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
     tc = nt.nodes.new("ShaderNodeTexCoord")
     n1 = nt.nodes.new("ShaderNodeTexNoise")
     n1.inputs["Scale"].default_value = 6.5
@@ -523,7 +523,7 @@ def make_shadow_orb_mat(glow_strength=4.2):
 
 def make_simple_mat(name, color, roughness=0.6, metallic=0.0, emission=None, em_strength=0.0):
     mat = bpy.data.materials.new(name)
-    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf = next((n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
     bsdf.inputs["Base Color"].default_value = (*color, 1.0)
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = metallic
@@ -1378,7 +1378,7 @@ def build_mine_world_and_cameras(scene, col_cam):
     world = bpy.data.worlds.new("MineUndergroundWorld")
     scene.world = world
     nt = world.node_tree
-    bg = nt.nodes.get("Background")
+    bg = next((n for n in nt.nodes if n.type == 'BACKGROUND'), None)
     if bg:
         bg.inputs[0].default_value = (0.004, 0.004, 0.007, 1.0)
         bg.inputs[1].default_value = 0.35

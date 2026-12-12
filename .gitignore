@@ -20,7 +20,12 @@ previews/
 tmp/
 temp/
 
-# Downloaded third-party CC0 assets & heavy master/preview working blends (regenerated via scripts)
-episodes/*/assets/
+# Downloaded third-party CC0 assets & heavy master/shot/preview blends (>100MB, regenerated via rebuild_ep02.py)
+episodes/*/assets/*
+!episodes/*/assets/props/
+episodes/*/assets/props/*
+!episodes/*/assets/props/terminal/
+!episodes/*/assets/props/boss_card/
 episodes/*/master_*.blend
 episodes/*/*_preview.blend
+episodes/*/shots/*.blend
