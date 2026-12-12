@@ -345,6 +345,10 @@ def main():
             if selected is None or num in selected:
                 run_blender_script(blender_bin, script_name, extra_env=shot_env)
 
+    # Keep master & shot .blend files slim (~3-8MB Zstd + shared 2K textures_shared/)!
+    if os.path.isfile(os.path.join(SRC_DIR, "pack_shared_textures_and_slim_blends.py")):
+        run_blender_script(blender_bin, "pack_shared_textures_and_slim_blends.py")
+
     print("\n=== ALL EP02 BLEND FILES READY! ===")
     check_files = [
         os.path.join("assets", "miner", "laozhou_miner_rig.blend"),
