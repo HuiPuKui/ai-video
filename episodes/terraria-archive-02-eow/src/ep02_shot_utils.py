@@ -154,7 +154,109 @@ def open_master_mine(breached=False, keep_laozhou=True):
                 v = me.vertices[me.loops[li].vertex_index].co
                 uv_layer.data[li].uv = (v.x * 0.55, v.y * 0.55)
 
+    # Tier 2 Gritty Realism Pass: weather Lao Zhou's high-vis safety vest & hard hat with coal dust/mud grime
+    # so he matches ref_03 gritty 1998 underground miner instead of shiny neon game plastic!
+    weather_laozhou_miner_materials()
+
     return scene, arm, col_fx
+
+
+def weather_laozhou_miner_materials():
+    """Tone down neon saturation & add procedural coal-dust/mud grime to Lao Zhou's vest and hard hat."""
+    vest_mat = bpy.data.materials.get("Miner_HiVis_Vest_Mat")
+    if vest_mat and vest_mat.use_nodes and vest_mat.node_tree:
+        nt = vest_mat.node_tree
+        if not nt.nodes.get("Grime_HueSat_T2"):
+            bsdf = find_node(nt, 'BSDF_PRINCIPLED')
+            if bsdf:
+                bc_inp = bsdf.inputs["Base Color"]
+                orig_from = bc_inp.links[0].from_socket if bc_inp.links else None
+                for lk in list(bc_inp.links):
+                    nt.links.remove(lk)
+
+                hsv = nt.nodes.new("ShaderNodeHueSaturation")
+                hsv.name = "Grime_HueSat_T2"
+                hsv.inputs["Hue"].default_value = 0.49
+                hsv.inputs["Saturation"].default_value = 0.48
+                hsv.inputs["Value"].default_value = 0.40
+                if orig_from:
+                    nt.links.new(orig_from, hsv.inputs["Color"])
+                else:
+                    hsv.inputs["Color"].default_value = tuple(bc_inp.default_value)
+
+                tc = nt.nodes.new("ShaderNodeTexCoord")
+                ns_big = nt.nodes.new("ShaderNodeTexNoise")
+                ns_big.inputs["Scale"].default_value = 4.2
+                ns_big.inputs["Detail"].default_value = 8.0
+                ns_big.inputs["Roughness"].default_value = 0.72
+                nt.links.new(tc.outputs["Object"], ns_big.inputs["Vector"])
+
+                cr = nt.nodes.new("ShaderNodeValToRGB")
+                cr.color_ramp.elements[0].position = 0.30
+                cr.color_ramp.elements[0].color = (0.14, 0.12, 0.10, 1.0)  # Heavy coal/mud stains
+                cr.color_ramp.elements[1].position = 0.68
+                cr.color_ramp.elements[1].color = (0.86, 0.84, 0.78, 1.0)  # Dusty faded fabric
+                nt.links.new(ns_big.outputs["Fac"], cr.inputs["Fac"])
+
+                mix = nt.nodes.new("ShaderNodeMix")
+                mix.data_type = 'RGBA'
+                mix.blend_type = 'MULTIPLY'
+                mix.inputs["Factor"].default_value = 0.92
+                nt.links.new(hsv.outputs["Color"], mix.inputs["A"])
+                nt.links.new(cr.outputs["Color"], mix.inputs["B"])
+                nt.links.new(mix.outputs["Result"], bc_inp)
+
+                # Matte dirty fabric — zero shiny plastic glare!
+                for lk in list(bsdf.inputs["Roughness"].links):
+                    nt.links.remove(lk)
+                bsdf.inputs["Roughness"].default_value = 0.88
+                if "Specular IOR Level" in bsdf.inputs:
+                    bsdf.inputs["Specular IOR Level"].default_value = 0.14
+                if "Coat Weight" in bsdf.inputs:
+                    bsdf.inputs["Coat Weight"].default_value = 0.0
+
+    # Also scuff & tone down Lao Zhou's bright yellow hard hat slightly so it isn't glowing clean plastic
+    for mat in bpy.data.materials:
+        if any(k in mat.name.lower() for k in ("hardhat", "helmet")) and mat.use_nodes and mat.node_tree:
+            nt = mat.node_tree
+            if nt.nodes.get("HelmetGrime_T2"):
+                continue
+            bsdf = find_node(nt, 'BSDF_PRINCIPLED')
+            if not bsdf:
+                continue
+            bc_inp = bsdf.inputs["Base Color"]
+            orig_from = bc_inp.links[0].from_socket if bc_inp.links else None
+            for lk in list(bc_inp.links):
+                nt.links.remove(lk)
+            hsv = nt.nodes.new("ShaderNodeHueSaturation")
+            hsv.name = "HelmetGrime_T2"
+            hsv.inputs["Saturation"].default_value = 0.72
+            hsv.inputs["Value"].default_value = 0.68
+            if orig_from:
+                nt.links.new(orig_from, hsv.inputs["Color"])
+            else:
+                hsv.inputs["Color"].default_value = tuple(bc_inp.default_value)
+            tc = nt.nodes.new("ShaderNodeTexCoord")
+            ns = nt.nodes.new("ShaderNodeTexNoise")
+            ns.inputs["Scale"].default_value = 6.5
+            ns.inputs["Detail"].default_value = 7.0
+            nt.links.new(tc.outputs["Object"], ns.inputs["Vector"])
+            cr = nt.nodes.new("ShaderNodeValToRGB")
+            cr.color_ramp.elements[0].position = 0.34
+            cr.color_ramp.elements[0].color = (0.28, 0.24, 0.20, 1.0)
+            cr.color_ramp.elements[1].position = 0.65
+            cr.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
+            nt.links.new(ns.outputs["Fac"], cr.inputs["Fac"])
+            mix = nt.nodes.new("ShaderNodeMix")
+            mix.data_type = 'RGBA'
+            mix.blend_type = 'MULTIPLY'
+            mix.inputs["Factor"].default_value = 0.70
+            nt.links.new(hsv.outputs["Color"], mix.inputs["A"])
+            nt.links.new(cr.outputs["Color"], mix.inputs["B"])
+            nt.links.new(mix.outputs["Result"], bc_inp)
+            bsdf.inputs["Roughness"].default_value = max(0.48, bsdf.inputs["Roughness"].default_value)
+            if "Specular IOR Level" in bsdf.inputs:
+                bsdf.inputs["Specular IOR Level"].default_value = 0.26
 
 
 def load_laozhou_actions(action_names):
@@ -682,8 +784,13 @@ def spawn_rising_smoke_plume(col_fx, name_prefix, origin, frame_start=1, frame_e
         mat = bpy.data.materials[mat_name]
     else:
         mat = bpy.data.materials.new(mat_name)
-        if hasattr(mat, "blend_method"):
+        if hasattr(mat, "surface_render_method"):
+            mat.surface_render_method = 'BLENDED'
+        elif hasattr(mat, "blend_method"):
             mat.blend_method = 'BLEND'
+        mat.use_backface_culling = True
+        if hasattr(mat, "use_transparency_overlap"):
+            mat.use_transparency_overlap = False
         nt = mat.node_tree
         nt.nodes.clear()
         out = nt.nodes.new("ShaderNodeOutputMaterial")
@@ -742,6 +849,8 @@ def spawn_rising_smoke_plume(col_fx, name_prefix, origin, frame_start=1, frame_e
         for p in pf.data.polygons:
             p.use_smooth = True
         pf.data.materials.append(mat)
+        if hasattr(pf, "visible_shadow"):
+            pf.visible_shadow = False
         link_exclusive(pf, col_fx)
 
         phase = int((i / float(puff_count)) * cycle)
@@ -778,6 +887,8 @@ def spawn_rising_smoke_plume(col_fx, name_prefix, origin, frame_start=1, frame_e
         mt = bpy.context.active_object
         mt.name = f"{name_prefix}_Spore_{i:02d}"
         mt.data.materials.append(mat_mote)
+        if hasattr(mt, "visible_shadow"):
+            mt.visible_shadow = False
         link_exclusive(mt, col_fx)
         ph = int((i / 14.0) * mote_cycle)
         ox = rng.uniform(-0.26, 0.26)
@@ -1109,11 +1220,16 @@ def build_fallen_cracked_hardhat(col, name="FX_Fallen_HardHat", lamp_energy=185.
     return root, lo
 
 
-def attach_corruption_spread_driver(mat, origin=(1.88, -16.2, 0.72), max_radius=5.8):
+def attach_corruption_spread_driver(mat, origin=(1.88, -16.2, 0.72), max_radius=4.6):
     """
-    Inject a procedural animated Terraria Corruption vein-spread shader directly into `Mine_WetRock_Mat`
-    or `Mine_MudGravel_Mat` (ZERO floating decal Z-fighting!).
-    Returns the keyframeable `Corruption_Spread_Progress` `ShaderNodeValue` (`0.0 = clean grey rock`, `1.0 = engulfed`).
+    Inject a photo-realistic, damp dark obsidian-violet Terraria Corruption tendril shader (aligned to ref_06!)
+    directly into `Mine_WetRock_Mat` or `Mine_MudGravel_Mat`:
+      1. Keeps unaffected mine rock 100% authentic wet dark brown/grey stone (localized organic creep!).
+      2. Darkens creeping infection zones into wet near-black bruised indigo rock (`roughness -> 0.18` glossy dampness!).
+      3. Carves razor-thin, branching two-scale root-like black-violet fissures (primary roots + fine capillaries)
+         with delicate, moody hairline deep-violet glow (`Emission Strength ~ 0.65` ONLY inside ultra-thin cracks —
+         NEVER bright neon-purple camo!).
+    Returns the keyframeable `Corruption_Spread_Progress` `ShaderNodeValue` (`0.0 = clean`, `1.0 = full local spread`).
     """
     if not mat or not mat.node_tree:
         return None
@@ -1122,7 +1238,6 @@ def attach_corruption_spread_driver(mat, origin=(1.88, -16.2, 0.72), max_radius=
     if not bsdf:
         return None
 
-    # Reuse existing driver node if already attached
     existing = nt.nodes.get("Corruption_Spread_Progress")
     if existing:
         return existing
@@ -1133,23 +1248,22 @@ def attach_corruption_spread_driver(mat, origin=(1.88, -16.2, 0.72), max_radius=
 
     geom = nt.nodes.new("ShaderNodeNewGeometry")
 
-    # World-space radial distance from corruption epicenter on right mine wall
+    # World-space radial distance from corruption epicenter on the damp rock wall
     v_dist = nt.nodes.new("ShaderNodeVectorMath")
     v_dist.operation = 'DISTANCE'
     v_dist.inputs[1].default_value = origin
     nt.links.new(geom.outputs["Position"], v_dist.inputs[0])
 
-    # Domain-warp world Position with multi-octave FBM noise BEFORE Voronoi so veins look like
-    # crooked, branching, organic dark-purple corruption tendrils & rock cracks (NEVER geometric honeycombs!)
+    # Multi-octave organic domain warp so cracks branch crookedly like living roots/lightning (aligned to ref_06!)
     n_warp = nt.nodes.new("ShaderNodeTexNoise")
-    n_warp.inputs["Scale"].default_value = 2.6
-    n_warp.inputs["Detail"].default_value = 8.0
-    n_warp.inputs["Roughness"].default_value = 0.68
+    n_warp.inputs["Scale"].default_value = 2.4
+    n_warp.inputs["Detail"].default_value = 9.0
+    n_warp.inputs["Roughness"].default_value = 0.70
     nt.links.new(geom.outputs["Position"], n_warp.inputs["Vector"])
 
     vm_warp_sc = nt.nodes.new("ShaderNodeVectorMath")
     vm_warp_sc.operation = 'SCALE'
-    vm_warp_sc.inputs["Scale"].default_value = 0.68
+    vm_warp_sc.inputs["Scale"].default_value = 0.58
     nt.links.new(n_warp.outputs["Color"], vm_warp_sc.inputs[0])
 
     vm_warped_pos = nt.nodes.new("ShaderNodeVectorMath")
@@ -1157,29 +1271,34 @@ def attach_corruption_spread_driver(mat, origin=(1.88, -16.2, 0.72), max_radius=
     nt.links.new(geom.outputs["Position"], vm_warped_pos.inputs[0])
     nt.links.new(vm_warp_sc.outputs["Vector"], vm_warped_pos.inputs[1])
 
-    # Organic branching frontier noise + domain-warped Voronoi crack veins
+    # Organic frontier noise + TWO-SCALE Voronoi edge tendrils (primary dark roots + fine creeping capillaries!)
     noise = nt.nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 1.55
+    noise.inputs["Scale"].default_value = 1.35
     noise.inputs["Detail"].default_value = 7.0
     noise.inputs["Roughness"].default_value = 0.65
     nt.links.new(vm_warped_pos.outputs["Vector"], noise.inputs["Vector"])
 
-    vor = nt.nodes.new("ShaderNodeTexVoronoi")
-    vor.feature = 'DISTANCE_TO_EDGE'
-    vor.inputs["Scale"].default_value = 2.65
-    nt.links.new(vm_warped_pos.outputs["Vector"], vor.inputs["Vector"])
+    vor_main = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor_main.feature = 'DISTANCE_TO_EDGE'
+    vor_main.inputs["Scale"].default_value = 1.85
+    nt.links.new(vm_warped_pos.outputs["Vector"], vor_main.inputs["Vector"])
 
-    # Fine capillary noise breaking up vein continuity organically (some cracks thick, some wispy!)
+    vor_fine = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor_fine.feature = 'DISTANCE_TO_EDGE'
+    vor_fine.inputs["Scale"].default_value = 4.90
+    nt.links.new(vm_warped_pos.outputs["Vector"], vor_fine.inputs["Vector"])
+
+    # Fine broken-vein modulation so glowing embers appear sporadically along deep fissures (NOT uniform grid!)
     n_cap = nt.nodes.new("ShaderNodeTexNoise")
-    n_cap.inputs["Scale"].default_value = 5.5
+    n_cap.inputs["Scale"].default_value = 4.2
     n_cap.inputs["Detail"].default_value = 8.0
     n_cap.inputs["Roughness"].default_value = 0.72
     nt.links.new(geom.outputs["Position"], n_cap.inputs["Vector"])
 
-    # Distort distance: effective_d = dist - noise*1.65 + voronoi_edge*1.35
+    # Frontier distance warp: tendrils reach farther along cracks first, trailing bruised wet rock behind!
     m_n = nt.nodes.new("ShaderNodeMath")
     m_n.operation = 'MULTIPLY'
-    m_n.inputs[1].default_value = 1.70
+    m_n.inputs[1].default_value = 1.25
     nt.links.new(noise.outputs["Fac"], m_n.inputs[0])
 
     m_sub = nt.nodes.new("ShaderNodeMath")
@@ -1189,34 +1308,31 @@ def attach_corruption_spread_driver(mat, origin=(1.88, -16.2, 0.72), max_radius=
 
     m_v = nt.nodes.new("ShaderNodeMath")
     m_v.operation = 'MULTIPLY'
-    m_v.inputs[1].default_value = 1.35
-    nt.links.new(vor.outputs["Distance"], m_v.inputs[0])
+    m_v.inputs[1].default_value = 1.65
+    nt.links.new(vor_main.outputs["Distance"], m_v.inputs[0])
 
     m_eff = nt.nodes.new("ShaderNodeMath")
     m_eff.operation = 'ADD'
     nt.links.new(m_sub.outputs["Value"], m_eff.inputs[0])
     nt.links.new(m_v.outputs["Value"], m_eff.inputs[1])
 
-    # Current spread radius = progress * max_radius
     m_rad = nt.nodes.new("ShaderNodeMath")
     m_rad.operation = 'MULTIPLY'
     m_rad.inputs[1].default_value = max_radius
     nt.links.new(val_prog.outputs[0], m_rad.inputs[0])
 
-    # Signed frontier delta = current_radius - effective_d  (>0 means CORRUPTED!)
     m_delta = nt.nodes.new("ShaderNodeMath")
     m_delta.operation = 'SUBTRACT'
     nt.links.new(m_rad.outputs["Value"], m_delta.inputs[0])
     nt.links.new(m_eff.outputs["Value"], m_delta.inputs[1])
 
-    # Smooth corruption mask [0..1]
     mr_mask = nt.nodes.new("ShaderNodeMapRange")
     mr_mask.clamp = True
-    mr_mask.inputs["From Min"].default_value = -0.10
-    mr_mask.inputs["From Max"].default_value = 0.55
+    mr_mask.inputs["From Min"].default_value = -0.15
+    mr_mask.inputs["From Max"].default_value = 0.75
     nt.links.new(m_delta.outputs["Value"], mr_mask.inputs["Value"])
 
-    # Gate mask by progress > 0 so progress=0.0 is STRICTLY 0.000 everywhere!
+    # Strict gate at progress=0 -> 0.000 everywhere!
     mr_gate = nt.nodes.new("ShaderNodeMapRange")
     mr_gate.clamp = True
     mr_gate.inputs["From Min"].default_value = 0.0
@@ -1228,11 +1344,46 @@ def attach_corruption_spread_driver(mat, origin=(1.88, -16.2, 0.72), max_radius=
     nt.links.new(mr_mask.outputs["Result"], m_mask_gated.inputs[0])
     nt.links.new(mr_gate.outputs["Result"], m_mask_gated.inputs[1])
 
-    # 1) Blend Base Color into dark damp corrupted Ebonstone violet-black `(0.035, 0.008, 0.085)`!
+    # Dark root-tendril mask (black-purple organic cracks wider than the glowing core, matching ref_06!)
+    mr_dark_main = nt.nodes.new("ShaderNodeMapRange")
+    mr_dark_main.clamp = True
+    mr_dark_main.inputs["From Min"].default_value = 0.048
+    mr_dark_main.inputs["From Max"].default_value = 0.006
+    nt.links.new(vor_main.outputs["Distance"], mr_dark_main.inputs["Value"])
+
+    mr_dark_fine = nt.nodes.new("ShaderNodeMapRange")
+    mr_dark_fine.clamp = True
+    mr_dark_fine.inputs["From Min"].default_value = 0.028
+    mr_dark_fine.inputs["From Max"].default_value = 0.004
+    nt.links.new(vor_fine.outputs["Distance"], mr_dark_fine.inputs["Value"])
+
+    m_dark_comb = nt.nodes.new("ShaderNodeMath")
+    m_dark_comb.operation = 'MAXIMUM'
+    nt.links.new(mr_dark_main.outputs["Result"], m_dark_comb.inputs[0])
+    nt.links.new(mr_dark_fine.outputs["Result"], m_dark_comb.inputs[1])
+
+    # Broad damp bruised rock halo + deep black-indigo vein rot (realistic dark damp stone!)
+    m_halo_wt = nt.nodes.new("ShaderNodeMath")
+    m_halo_wt.operation = 'MULTIPLY'
+    m_halo_wt.inputs[1].default_value = 0.42
+    nt.links.new(m_mask_gated.outputs["Value"], m_halo_wt.inputs[0])
+
+    m_dark_masked = nt.nodes.new("ShaderNodeMath")
+    m_dark_masked.operation = 'MULTIPLY'
+    nt.links.new(m_dark_comb.outputs["Value"], m_dark_masked.inputs[0])
+    nt.links.new(m_mask_gated.outputs["Value"], m_dark_masked.inputs[1])
+
+    m_col_fac = nt.nodes.new("ShaderNodeMath")
+    m_col_fac.operation = 'MAXIMUM'
+    m_col_fac.use_clamp = True
+    nt.links.new(m_halo_wt.outputs["Value"], m_col_fac.inputs[0])
+    nt.links.new(m_dark_masked.outputs["Value"], m_col_fac.inputs[1])
+
+    # 1) Blend Base Color into dark damp bruised obsidian-indigo `(0.014, 0.006, 0.026)` (NOT bright purple!)
     mix_col = nt.nodes.new("ShaderNodeMix")
     mix_col.data_type = 'RGBA'
-    mix_col.inputs["B"].default_value = (0.035, 0.008, 0.085, 1.0)
-    nt.links.new(m_mask_gated.outputs["Value"], mix_col.inputs["Factor"])
+    mix_col.inputs["B"].default_value = (0.014, 0.006, 0.026, 1.0)
+    nt.links.new(m_col_fac.outputs["Value"], mix_col.inputs["Factor"])
     if bsdf.inputs["Base Color"].is_linked:
         orig_c_link = bsdf.inputs["Base Color"].links[0]
         orig_c_sock = orig_c_link.from_socket
@@ -1242,22 +1393,53 @@ def attach_corruption_spread_driver(mat, origin=(1.88, -16.2, 0.72), max_radius=
         mix_col.inputs["A"].default_value = tuple(bsdf.inputs["Base Color"].default_value)
     nt.links.new(mix_col.outputs["Result"], bsdf.inputs["Base Color"])
 
-    # 2) Thin, organic, moody dark-purple vein filaments creeping inside warped cracks (NEVER bright geometric mesh!)
-    mr_vein = nt.nodes.new("ShaderNodeMapRange")
-    mr_vein.clamp = True
-    mr_vein.inputs["From Min"].default_value = 0.085
-    mr_vein.inputs["From Max"].default_value = 0.008
-    nt.links.new(vor.outputs["Distance"], mr_vein.inputs["Value"])
+    # 2) Damp creeping wetness: drop Roughness to glossy wet slime/moisture (`0.18`) along corrupted tendrils!
+    mix_rgh = nt.nodes.new("ShaderNodeMix")
+    mix_rgh.data_type = 'FLOAT'
+    mix_rgh.inputs["B"].default_value = 0.18
+    nt.links.new(m_col_fac.outputs["Value"], mix_rgh.inputs["Factor"])
+    if bsdf.inputs["Roughness"].is_linked:
+        orig_r_link = bsdf.inputs["Roughness"].links[0]
+        orig_r_sock = orig_r_link.from_socket
+        nt.links.remove(orig_r_link)
+        nt.links.new(orig_r_sock, mix_rgh.inputs["A"])
+    else:
+        mix_rgh.inputs["A"].default_value = float(bsdf.inputs["Roughness"].default_value)
+    nt.links.new(mix_rgh.outputs["Result"], bsdf.inputs["Roughness"])
 
+    # 3) Razor-thin hairline deep-violet glow ONLY inside the deepest fractured vein cores (matches ref_06!)
+    mr_glow_main = nt.nodes.new("ShaderNodeMapRange")
+    mr_glow_main.clamp = True
+    mr_glow_main.inputs["From Min"].default_value = 0.017
+    mr_glow_main.inputs["From Max"].default_value = 0.001
+    nt.links.new(vor_main.outputs["Distance"], mr_glow_main.inputs["Value"])
+
+    mr_glow_fine = nt.nodes.new("ShaderNodeMapRange")
+    mr_glow_fine.clamp = True
+    mr_glow_fine.inputs["From Min"].default_value = 0.010
+    mr_glow_fine.inputs["From Max"].default_value = 0.001
+    nt.links.new(vor_fine.outputs["Distance"], mr_glow_fine.inputs["Value"])
+
+    m_glow_f_wt = nt.nodes.new("ShaderNodeMath")
+    m_glow_f_wt.operation = 'MULTIPLY'
+    m_glow_f_wt.inputs[1].default_value = 0.55
+    nt.links.new(mr_glow_fine.outputs["Result"], m_glow_f_wt.inputs[0])
+
+    m_glow_comb = nt.nodes.new("ShaderNodeMath")
+    m_glow_comb.operation = 'MAXIMUM'
+    nt.links.new(mr_glow_main.outputs["Result"], m_glow_comb.inputs[0])
+    nt.links.new(m_glow_f_wt.outputs["Value"], m_glow_comb.inputs[1])
+
+    # Break up hairline glow organically with capillary noise + stronger intensity closer to epicenter!
     mr_cap = nt.nodes.new("ShaderNodeMapRange")
     mr_cap.clamp = True
-    mr_cap.inputs["From Min"].default_value = 0.34
-    mr_cap.inputs["From Max"].default_value = 0.72
+    mr_cap.inputs["From Min"].default_value = 0.42
+    mr_cap.inputs["From Max"].default_value = 0.78
     nt.links.new(n_cap.outputs["Fac"], mr_cap.inputs["Value"])
 
     m_vein_org = nt.nodes.new("ShaderNodeMath")
     m_vein_org.operation = 'MULTIPLY'
-    nt.links.new(mr_vein.outputs["Result"], m_vein_org.inputs[0])
+    nt.links.new(m_glow_comb.outputs["Value"], m_vein_org.inputs[0])
     nt.links.new(mr_cap.outputs["Result"], m_vein_org.inputs[1])
 
     m_vein_mask = nt.nodes.new("ShaderNodeMath")
@@ -1266,11 +1448,12 @@ def attach_corruption_spread_driver(mat, origin=(1.88, -16.2, 0.72), max_radius=
     nt.links.new(m_mask_gated.outputs["Value"], m_vein_mask.inputs[1])
 
     m_em = nt.nodes.new("ShaderNodeMath")
+    m_em.name = "Corruption_Vein_EmissionScale"
     m_em.operation = 'MULTIPLY'
-    m_em.inputs[1].default_value = 0.85
+    m_em.inputs[1].default_value = 0.75
     nt.links.new(m_vein_mask.outputs["Value"], m_em.inputs[0])
 
-    bsdf.inputs["Emission Color"].default_value = (0.42, 0.07, 0.84, 1.0)
+    bsdf.inputs["Emission Color"].default_value = (0.38, 0.05, 0.82, 1.0)
     nt.links.new(m_em.outputs["Value"], bsdf.inputs["Emission Strength"])
 
     return val_prog

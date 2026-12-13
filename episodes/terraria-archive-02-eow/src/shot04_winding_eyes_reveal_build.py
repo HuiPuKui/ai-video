@@ -87,15 +87,11 @@ def add_stoop_to_lookup_overlay(arm, frame_start=1, frame_end=300):
     arm.animation_data.action = act
 
     # Keyframes: (frame, {bone: pitch_deg})
+    # Starts on EXACT S03 f=150 cautious stoop, then yields smoothly to live Boss gaze DAMPED_TRACK constraints!
     pose_schedule = [
         (1,   {"mixamorig:Spine": 5.5, "mixamorig:Spine1":  5.5, "mixamorig:Spine2":  4.5, "mixamorig:Neck":  -9.0, "mixamorig:Head":   0.0}),
         (24,  {"mixamorig:Spine": 5.5, "mixamorig:Spine1":  5.5, "mixamorig:Spine2":  4.5, "mixamorig:Neck":  -9.0, "mixamorig:Head":   0.0}),
-        (54,  {"mixamorig:Spine": 1.5, "mixamorig:Spine1": -2.5, "mixamorig:Spine2": -6.5, "mixamorig:Neck": -17.0, "mixamorig:Head": -20.0}),
-        (110, {"mixamorig:Spine": 1.0, "mixamorig:Spine1": -3.0, "mixamorig:Spine2": -7.0, "mixamorig:Neck": -18.0, "mixamorig:Head": -22.0}),
-        # While backpedaling in panic (`f=116..245`), keep chin lifted & headlamp aimed at the giant monster ahead!
-        (140, {"mixamorig:Spine": 0.0, "mixamorig:Spine1":  0.0, "mixamorig:Spine2": -2.0, "mixamorig:Neck": -10.0, "mixamorig:Head": -12.0}),
-        (240, {"mixamorig:Spine": 0.0, "mixamorig:Spine1":  0.0, "mixamorig:Spine2": -2.0, "mixamorig:Neck":  -8.0, "mixamorig:Head": -10.0}),
-        (262, {"mixamorig:Spine": 0.0, "mixamorig:Spine1":  0.0, "mixamorig:Spine2":  0.0, "mixamorig:Neck":   0.0, "mixamorig:Head":   0.0}),
+        (54,  {"mixamorig:Spine": 1.0, "mixamorig:Spine1":  0.0, "mixamorig:Spine2":  0.0, "mixamorig:Neck":   0.0, "mixamorig:Head":   0.0}),
         (300, {"mixamorig:Spine": 0.0, "mixamorig:Spine1":  0.0, "mixamorig:Spine2":  0.0, "mixamorig:Neck":   0.0, "mixamorig:Head":   0.0}),
     ]
     bones = list(pose_schedule[0][1].keys())
@@ -252,6 +248,65 @@ def blend_cam_start_to_s03_exact(rig, blend_frames=14):
         rig.keyframe_insert(data_path="rotation_euler", frame=f)
 
 
+def attach_laozhou_boss_gaze_tracking(scene, arm, boss_head_obj, col_fx):
+    """
+    Keep Lao Zhou's head & helmet headlamp CONTINUOUSLY LOCKED ON THE BOSS from ceiling reveal
+    through right-wall descent, floor sweep, and climactic roar (`f=44..300`) — overriding any
+    Mixamo head-turn-away while preserving exact S03 continuity at `f=1..22`!
+    """
+    gaze_tgt = bpy.data.objects.new("S04_BossGaze_Target", None)
+    col_fx.objects.link(gaze_tgt)
+
+    # Sample live Boss Head trajectory across f=1..300
+    boss_pos = {}
+    for f in range(1, 301, 2):
+        scene.frame_set(f)
+        deps = bpy.context.evaluated_depsgraph_get()
+        boss_pos[f] = boss_head_obj.evaluated_get(deps).matrix_world.translation.copy()
+    scene.frame_set(300)
+    boss_pos[300] = boss_head_obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).matrix_world.translation.copy()
+
+    # Smooth gaze target: S03 straight ahead (1..24) -> ceiling mass (48..92) -> live Boss Head (100..300)!
+    p_s03 = Vector((0.46, 13.50, 1.45))
+    p_ceil_a = Vector((0.40, 14.10, 6.20))
+    for f in sorted(boss_pos.keys()):
+        bh = boss_pos[f]
+        if f <= 24:
+            pt = p_s03
+        elif f <= 52:
+            u = (f - 24) / 28.0
+            s = u * u * (3.0 - 2.0 * u)
+            pt = p_s03.lerp(p_ceil_a, s)
+        elif f <= 96:
+            u = (f - 52) / 44.0
+            s = u * u * (3.0 - 2.0 * u)
+            pt = p_ceil_a.lerp(bh, s)
+        else:
+            pt = bh
+        gaze_tgt.location = pt
+        gaze_tgt.keyframe_insert(data_path="location", frame=f)
+
+    # Apply DAMPED_TRACK (+Z = Lao Zhou's face/headlamp forward!) across Spine2 -> Neck -> Head (post-NLA!)
+    track_specs = [
+        ("mixamorig:Spine2", 0.24),
+        ("mixamorig:Neck",   0.42),
+        ("mixamorig:Head",   0.94),
+    ]
+    for bname, max_inf in track_specs:
+        pb = arm.pose.bones.get(bname)
+        if not pb:
+            continue
+        con = pb.constraints.new('DAMPED_TRACK')
+        con.name = "Track_EoW_Boss"
+        con.target = gaze_tgt
+        con.track_axis = 'TRACK_Z'
+        for fr, inf in [(1, 0.0), (22, 0.0), (48, max_inf), (300, max_inf)]:
+            con.influence = inf
+            con.keyframe_insert(data_path="influence", frame=fr)
+    print("  [S04 GAZE LOCK] Attached post-NLA DAMPED_TRACK (+Z -> S04_BossGaze_Target) on Spine2/Neck/Head!")
+    return gaze_tgt
+
+
 def main():
     print("=== Building Shot 04 (V4): S04 一镜到底无缝衔接 S03 + 洞顶盘踞复眼 + 垂降咆哮 (Frames 1..300 @ 30fps) ===")
     scene, arm, col_fx = su.open_master_mine(breached=True, keep_laozhou=True)
@@ -271,8 +326,8 @@ def main():
         dropped.parent = None
         dropped.name = "FX_Dropped_Pickaxe"
         su.link_exclusive(dropped, col_fx)
-        dropped.location = (-0.52, 4.98, 0.055)
-        dropped.rotation_euler = (math.radians(88), math.radians(-4), math.radians(-22))
+        dropped.location = (0.44, 4.92, 0.055)
+        dropped.rotation_euler = (math.radians(88), math.radians(5), math.radians(28))
 
     tooth_l = bpy.data.objects.get("Breach_Tooth_06")
     tooth_r = bpy.data.objects.get("Breach_Tooth_08")
@@ -478,6 +533,7 @@ def main():
     ]
     su.setup_laozhou_nla(arm, strips)
     add_stoop_to_lookup_overlay(arm, frame_start=1, frame_end=300)
+    attach_laozhou_boss_gaze_tracking(scene, arm, seg_objs[0], col_fx)
 
     # Exact 1:1 foot-locked continuous backward retreat (`0.02458 m/f` across f=116..244 = 128f -> 3.146m travel!):
     #   From (+0.46, 10.16) -> (-0.49, 7.16): dx=-0.95m, dy=-3.00m -> dist=3.147m, exact tangent yaw = 162.4°!
@@ -557,16 +613,21 @@ def main():
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
     print(f"[SAVED] {OUT_BLEND}")
 
-    # Console sanity check: verify head world position & distance to Lao Zhou across all 4 beats!
-    for cf in (1, 75, 120, 175, 235, 285):
+    # Console sanity check: verify head world position, distance AND Lao Zhou gaze lock dot product!
+    for cf in (1, 75, 120, 145, 175, 235, 285, 300):
         scene.frame_set(cf)
         deps = bpy.context.evaluated_depsgraph_get()
         he = seg_objs[0].evaluated_get(deps)
         ae = arm.evaluated_get(deps)
         hp = he.matrix_world.translation
         lp = ae.matrix_world.translation
+        hb = ae.pose.bones["mixamorig:Head"]
+        hm = ae.matrix_world @ hb.matrix
+        hfwd = (hm.to_3x3() @ Vector((0, 0, 1))).normalized()
+        to_boss = (hp - hm.translation).normalized()
+        gaze_dot = hfwd.dot(to_boss)
         dist = (hp - lp).length
-        print(f"  [S04 V4 CHECK] f={cf:3d} EoW_Head=({hp.x:+.2f},{hp.y:.2f},{hp.z:.2f}) | LaoZhou=({lp.x:+.2f},{lp.y:.2f}) | dist={dist:.2f}m")
+        print(f"  [S04 V5 CHECK] f={cf:3d} EoW_Head=({hp.x:+.2f},{hp.y:.2f},{hp.z:.2f}) | LaoZhou=({lp.x:+.2f},{lp.y:.2f}) | dist={dist:.2f}m | gaze_dot={gaze_dot:+.3f}")
 
     # Ultra-fast draft preview of ALL 6 critical beats (including f=1 for exact S03 f=150 visual A/B check!)
     check_fs = [1, 145, 190, 235, 295]

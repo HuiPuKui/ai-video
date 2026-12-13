@@ -1275,9 +1275,10 @@ def build_ebonstone_blockage_and_cavern(col_intact, col_breached, col_rubble, ma
         return o
 
     # Freshly shattered centerpiece Shadow Orb (smoking purple glow!) + 2 clearly framed older shells on sides
-    make_shattered_orb("ShadowOrb_03_FreshShattered", (0.0, 7.25, 0.32), 0.38, mat_orb_fresh, rot_z=15.0)
-    make_shattered_orb("ShadowOrb_01_OldShell_L",    (-0.88, 7.65, 0.24), 0.27, mat_orb_old, rot_z=-55.0)
-    make_shattered_orb("ShadowOrb_02_OldShell_R",    ( 0.90, 7.75, 0.24), 0.27, mat_orb_old, rot_z=110.0)
+    # Seated at center_z ~= radius so bottom shell kisses gravel Z=0 cleanly (ZERO circular mud cutout inside bowls!)
+    make_shattered_orb("ShadowOrb_03_FreshShattered", (0.0, 7.25, 0.376), 0.38, mat_orb_fresh, rot_z=15.0)
+    make_shattered_orb("ShadowOrb_01_OldShell_L",    (-0.88, 7.65, 0.268), 0.27, mat_orb_old, rot_z=-55.0)
+    make_shattered_orb("ShadowOrb_02_OldShell_R",    ( 0.90, 7.75, 0.268), 0.27, mat_orb_old, rot_z=110.0)
 
     # Scattered blasted Ebonstone debris across the S02 breach floor threshold (hides transition naturally!)
     for bi in range(14):

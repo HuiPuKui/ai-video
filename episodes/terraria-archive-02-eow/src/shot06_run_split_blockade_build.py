@@ -111,7 +111,44 @@ def animate_mandibles(head_name, jaw_kfs):
             m_obj.keyframe_insert(data_path="rotation_euler", index=2, frame=fr)
 
 
+def make_fp_matte_materials(body):
+    """Close-range headlamp-safe matte leather glove & dark sleeve materials (ZERO chalk-white glare!)."""
+    mats_out = []
+    for m in body.data.materials:
+        if m is None:
+            mats_out.append(None)
+            continue
+        mc = m.copy()
+        mc.name = f"FP_S06_{m.name}"
+        if mc.node_tree:
+            bsdf = su.find_node(mc.node_tree, 'BSDF_PRINCIPLED')
+            if bsdf:
+                if bsdf.inputs["Base Color"].is_linked:
+                    lk = bsdf.inputs["Base Color"].links[0]
+                    src_s = lk.from_socket
+                    mc.node_tree.links.remove(lk)
+                    hsv = mc.node_tree.nodes.new("ShaderNodeHueSaturation")
+                    hsv.inputs["Value"].default_value = 0.24
+                    hsv.inputs["Saturation"].default_value = 1.15
+                    mc.node_tree.links.new(src_s, hsv.inputs["Color"])
+                    mc.node_tree.links.new(hsv.outputs["Color"], bsdf.inputs["Base Color"])
+                else:
+                    c = bsdf.inputs["Base Color"].default_value
+                    bsdf.inputs["Base Color"].default_value = (c[0] * 0.24, c[1] * 0.24, c[2] * 0.24, c[3])
+                if not bsdf.inputs["Roughness"].is_linked:
+                    bsdf.inputs["Roughness"].default_value = max(0.86, bsdf.inputs["Roughness"].default_value)
+                if "Specular IOR Level" in bsdf.inputs:
+                    bsdf.inputs["Specular IOR Level"].default_value = 0.12
+        mats_out.append(mc)
+    return mats_out
+
+
 def extract_fp_right_hand_throw(scene, arm, col_fx, cam_rig):
+    """
+    Extract Lao Zhou's REAL right forearm & gloved hand with an extruded 0.90m seamless dark coverall
+    sleeve extending strictly off the BOTTOM-RIGHT edge of the camera frame on EVERY frame (`f=226..272`) —
+    100% ZERO floating elbow stump / ZERO 穿帮, and matte headlamp-safe leather shading!
+    """
     body = bpy.data.objects.get("LaoZhou_Body")
     if not body:
         return None
@@ -156,6 +193,44 @@ def extract_fp_right_hand_throw(scene, arm, col_fx, cam_rig):
         bmesh.ops.delete(bm, geom=stray, context='VERTS')
     for v in bm.verts:
         v.co = basis_inv @ ((mw_b @ v.co) - p_wr)
+
+    # Trim bent f=1 forearm past the wrist cuff (y < -0.055) so the sleeve extends STRAIGHT & SMOOTH
+    # from the gloved wrist directly off the bottom-right corner of screen (ZERO L-kink & ZERO floating!)
+    trim_faces = [
+        f for f in bm.faces
+        if (sum(v.co.y for v in f.verts) / len(f.verts)) < -0.055
+    ]
+    if trim_faces:
+        bmesh.ops.delete(bm, geom=trim_faces, context='FACES')
+    stray2 = [v for v in bm.verts if not v.link_faces]
+    if stray2:
+        bmesh.ops.delete(bm, geom=stray2, context='VERTS')
+
+    # Extrude clean wrist cuff seamlessly 0.95m straight down-right-back toward viewer's right shoulder!
+    bm.edges.ensure_lookup_table()
+    cuff_edges = [
+        e for e in bm.edges
+        if len(e.link_faces) == 1 and ((e.verts[0].co.y + e.verts[1].co.y) * 0.5 < -0.025)
+    ]
+    sleeve_end_local = Vector((0.25, -0.95, 0.35))
+    if cuff_edges:
+        sleeve_dir = Vector((0.22, -0.90, 0.36)).normalized()
+        cur_edges = cuff_edges
+        for step_len, widen in [(0.08, 1.06), (0.18, 1.07), (0.24, 1.05), (0.26, 1.04), (0.28, 1.03)]:
+            res = bmesh.ops.extrude_edge_only(bm, edges=cur_edges)
+            new_verts = [g for g in res["geom"] if isinstance(g, bmesh.types.BMVert)]
+            new_faces = [g for g in res["geom"] if isinstance(g, bmesh.types.BMFace)]
+            new_edges = [g for g in res["geom"] if isinstance(g, bmesh.types.BMEdge) and len(g.link_faces) == 1]
+            if new_verts:
+                ctr = sum((v.co for v in new_verts), Vector()) / float(len(new_verts))
+                for v in new_verts:
+                    v.co = ctr + (v.co - ctr) * widen + sleeve_dir * step_len
+                sleeve_end_local = ctr + sleeve_dir * step_len
+            for f in new_faces:
+                f.material_index = 1  # Miner_CoverallUpper_Mat (dark miner sleeve)
+                f.smooth = True
+            cur_edges = new_edges
+
     bm.normal_update()
 
     hand_me = bpy.data.meshes.new("FP_RightHand_ThrowDyn_Mesh")
@@ -163,8 +238,9 @@ def extract_fp_right_hand_throw(scene, arm, col_fx, cam_rig):
     bm.free()
     be.to_mesh_clear()
 
-    for mat in body.data.materials:
-        hand_me.materials.append(mat)
+    for mat in make_fp_matte_materials(body):
+        if mat:
+            hand_me.materials.append(mat)
     for p in hand_me.polygons:
         p.use_smooth = True
 
@@ -172,13 +248,15 @@ def extract_fp_right_hand_throw(scene, arm, col_fx, cam_rig):
     col_fx.objects.link(hand_obj)
     hand_obj.parent = cam_rig
 
+    # Anchored strictly to the RIGHT-BOTTOM foreground on EVERY frame so the long sleeve ALWAYS exits off
+    # the bottom-right corner of the camera frame (ZERO floating elbow / ZERO 穿帮!)
     hand_kfs = [
-        (224, (0.30, -0.42, -0.34), ( 20, -25,  30)),
-        (238, (0.15, -0.11, -0.46), (-18, -18,  14)),  # Gripping lit red dynamite clearly in right foreground!
-        (248, (0.19, -0.02, -0.38), (-32, -20,   8)),  # Winding back to throw!
-        (256, (0.08, -0.02, -0.58), ( 32,  12, -16)),  # Explosive forward throw release at f=256!
-        (264, (-0.02, -0.22, -0.46), ( 48,  20, -24)),
-        (272, (0.26, -0.48, -0.30), ( 40,  10, -10)),
+        (224, (0.34, -0.36, -0.44), ( 18, -22,  14)),  # Rising cleanly from bottom-right edge
+        (238, (0.24, -0.15, -0.48), (-14, -22,  10)),  # Gripping lit red dynamite clearly in right-bottom foreground!
+        (248, (0.29, -0.09, -0.43), (-24, -24,   6)),  # Winding back along right edge
+        (256, (0.18, -0.10, -0.52), ( 20, -10,  -8)),  # Explosive forward throw release at f=256!
+        (264, (0.17, -0.22, -0.46), ( 32,  -6, -12)),  # Follow-through dropping down-right (sleeve still off-edge!)
+        (272, (0.35, -0.40, -0.40), ( 28, -12,  -6)),  # Retracting smoothly off bottom-right corner
     ]
     for f, loc, rdeg in hand_kfs:
         hand_obj.location = loc
@@ -189,6 +267,12 @@ def extract_fp_right_hand_throw(scene, arm, col_fx, cam_rig):
     su.keyframe_vis(hand_obj, 1, False, recursive=False)
     su.keyframe_vis(hand_obj, 226, True, recursive=False)
     su.keyframe_vis(hand_obj, 273, False, recursive=False)
+
+    # Verify sleeve end stays strictly outside camera frustum (off bottom-right!) on every throw keyframe!
+    for cf in (238, 248, 256, 264):
+        scene.frame_set(cf)
+        sp = hand_obj.matrix_local @ sleeve_end_local
+        print(f"  [S06 FP ARM CHECK f={cf}] sleeve_end_cam=({sp.x:+.2f},{sp.y:+.2f},{sp.z:+.2f}) offscreen={sp.z >= -0.05 or sp.x > 0.36 or sp.y < -0.26}")
     return hand_obj
 
 
@@ -386,7 +470,7 @@ def spawn_blast_shadow_scales(col_fx, blast_origin=(0.30, -5.85, 1.50), blast_fr
             flight_f = rng.randint(20, 32)
             peak_z = rng.uniform(0.55, 1.15)
             f_start = 408
-            launch = Vector((1.55, -19.8, 1.35))
+            launch = Vector((-1.55, -19.8, 1.35))
 
         su.keyframe_vis(sc_obj, 1, False, recursive=False)
         su.keyframe_vis(sc_obj, f_start, True, recursive=False)
@@ -549,6 +633,186 @@ def build_damaged_cam_flicker_overlay(col_fx, cam_16, start_f=559, end_f=600):
     return pl
 
 
+def spawn_boss_sonic_knockdown_wave(scene, col_fx, boss_head_obj, start_f=145, hit_f=154):
+    """
+    Tier 2 Lore-Accurate Replacement (ZERO anime white shockwave ring!):
+    Worm #1 spits 4 viscous, glowing acid-green Terraria VILE SPIT globules (`FX_VileSpit_*`) down the mine tunnel
+    (`f=145..152`), SMASHING directly into the overhead wooden mine support beam above Lao Zhou (`(-0.18, -11.45, 2.52)`)
+    -> triggering an acid-green corrosive splatter + violently splintering timber planks & heavy ceiling boulders
+    (`FX_SpitCollapse_*`) crashing down onto the tracks and knocking Lao Zhou off his feet at `hit_f=154`!
+    """
+    scene.frame_set(start_f)
+    deps = bpy.context.evaluated_depsgraph_get()
+    h0 = boss_head_obj.evaluated_get(deps).matrix_world.translation.copy()
+    rng_v = random.Random(654)
+
+    # Impact target on the overhead timber support beam directly above running Lao Zhou!
+    beam_hit = Vector((-0.18, -11.45, 2.48))
+
+    # 1. Viscous glowing acid-green Terraria Vile Spit material (matching official Vile_Spit.png & ref_01 acid slime!)
+    mat_spit = bpy.data.materials.new("FX_VileSpit_Mat")
+    nt = mat_spit.node_tree
+    bsdf = su.find_node(nt, 'BSDF_PRINCIPLED')
+    if bsdf:
+        bsdf.inputs["Base Color"].default_value = (0.28, 0.78, 0.08, 1.0)
+        bsdf.inputs["Roughness"].default_value = 0.12
+        bsdf.inputs["Emission Color"].default_value = (0.42, 0.96, 0.14, 1.0)
+        bsdf.inputs["Emission Strength"].default_value = 5.5
+        if "Coat Weight" in bsdf.inputs:
+            bsdf.inputs["Coat Weight"].default_value = 1.0
+        if "Coat Roughness" in bsdf.inputs:
+            bsdf.inputs["Coat Roughness"].default_value = 0.05
+
+    # 2. Launch 4 fast lumpy acid-green Vile Spit projectiles + trailing droplets (`f=145..153`)
+    spit_specs = [
+        (0, start_f + 0, 7, Vector(( 0.00,  0.00,  0.00)), 0.14),  # Primary lead acid glob -> smashes overhead beam!
+        (1, start_f + 1, 7, Vector((-0.24, -0.18, -0.22)), 0.11),  # Flanking corrosive blob left
+        (2, start_f + 2, 7, Vector(( 0.22,  0.14, -0.30)), 0.10),  # Flanking corrosive blob right
+        (3, start_f + 3, 8, Vector((-0.08, -0.35, -0.95)), 0.09),  # Low grazing acid splash right beside Lao Zhou!
+    ]
+    for sidx, f_l, flight_f, target_off, rad in spit_specs:
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=rad, location=(0, 0, -5))
+        glob = bpy.context.active_object
+        glob.name = f"FX_VileSpit_{sidx:02d}"
+        # Deform into organic elongated viscous acid-slime tear-drop (ZERO clean sphere!)
+        for v in glob.data.vertices:
+            n_j = 1.0 + 0.28 * math.sin(v.co.x * 26.0 + sidx) * math.cos(v.co.z * 22.0)
+            v.co.x *= n_j * 0.85
+            v.co.y *= n_j * 2.15  # Stretched along flight path!
+            v.co.z *= n_j * 0.85
+        glob.data.update()
+        for p in glob.data.polygons:
+            p.use_smooth = True
+        glob.data.materials.append(mat_spit)
+        if hasattr(glob, "visible_shadow"):
+            glob.visible_shadow = False
+        su.link_exclusive(glob, col_fx)
+
+        p0 = Vector((h0.x * 0.55, h0.y - 0.65, 1.52)) + Vector((rng_v.uniform(-0.12, 0.12), 0.0, rng_v.uniform(-0.10, 0.10)))
+        p1 = beam_hit + target_off
+        f_end = f_l + flight_f
+
+        su.keyframe_vis(glob, 1, False, recursive=False)
+        su.keyframe_vis(glob, f_l, True, recursive=False)
+        su.keyframe_vis(glob, f_end + 1, False, recursive=False)
+
+        for step in range(flight_f + 1):
+            fr = f_l + step
+            u = step / float(flight_f)
+            pos = p0.lerp(p1, u)
+            pos.z += 0.28 * math.sin(u * math.pi)  # Slight ballistic arc
+            glob.location = pos
+            glob.rotation_euler = (math.radians(-6.0 + 18.0 * u), u * 5.2, 0.0)
+            glob.keyframe_insert(data_path="location", frame=fr)
+            glob.keyframe_insert(data_path="rotation_euler", frame=fr)
+
+    # 3. Traveling Acid-Green Spit Glow Light + Beam Impact Splash Light!
+    ld_sp = bpy.data.lights.new("FX_VileSpit_Light", type='POINT')
+    ld_sp.color = (0.48, 1.0, 0.16)
+    ld_sp.shadow_soft_size = 0.45
+    ld_sp.use_shadow = False
+    lo_sp = bpy.data.objects.new("FX_VileSpit_Light", ld_sp)
+    col_fx.objects.link(lo_sp)
+    p_l0 = Vector((h0.x * 0.5, h0.y - 0.55, 1.52))
+    for fr, pos_l, en in [
+        (1, p_l0, 0.0),
+        (start_f - 1, p_l0, 0.0),
+        (start_f, p_l0, 180.0),
+        (start_f + 4, p_l0.lerp(beam_hit, 0.55), 240.0),
+        (hit_f - 2, beam_hit, 460.0),   # Acid impact flash on overhead mine beam!
+        (hit_f + 1, beam_hit - Vector((0, 0, 0.65)), 220.0),
+        (hit_f + 8, beam_hit - Vector((0, 0, 1.40)), 55.0),
+        (hit_f + 16, beam_hit - Vector((0, 0, 1.80)), 0.0),
+    ]:
+        lo_sp.location = pos_l
+        lo_sp.keyframe_insert(data_path="location", frame=fr)
+        ld_sp.energy = en
+        ld_sp.keyframe_insert(data_path="energy", frame=fr)
+
+    # 4. Acid-Splattered Overhead Beam Collapse: 8 splintered dark timber planks + 8 jagged ceiling rocks
+    #    + 6 glowing acid splatter droplets raining right down onto/around Lao Zhou at f=152..156!
+    mat_wood = bpy.data.materials.get("Mine_Timber_Mat") or su.make_emissive_mat(
+        "FX_SplitBeam_Wood_Mat", (0.11, 0.075, 0.045, 1.0), (0, 0, 0, 1), 0.0, roughness=0.88
+    )
+    mat_rock = bpy.data.materials.get("Mine_WetRock_Mat") or su.make_emissive_mat(
+        "FX_SplitBeam_Rock_Mat", (0.09, 0.085, 0.095, 1.0), (0, 0, 0, 1), 0.0, roughness=0.82
+    )
+    f_imp = hit_f - 2  # f=152: beam shatters right before Lao Zhou crashes at f=154!
+
+    for idx in range(22):
+        is_wood = (idx < 8)
+        is_acid = (idx >= 16)
+        if is_wood:
+            bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0, 0, -5))
+            ch = bpy.context.active_object
+            ch.name = f"FX_SpitCollapse_Wood_{idx:02d}"
+            ch.scale = (rng_v.uniform(0.05, 0.11), rng_v.uniform(0.32, 0.88), rng_v.uniform(0.05, 0.10))
+            bpy.ops.object.transform_apply(scale=True)
+            ch.data.materials.append(mat_wood)
+        elif is_acid:
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=rng_v.uniform(0.035, 0.075), location=(0, 0, -5))
+            ch = bpy.context.active_object
+            ch.name = f"FX_SpitCollapse_Acid_{idx:02d}"
+            ch.data.materials.append(mat_spit)
+        else:
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=rng_v.uniform(0.09, 0.21), location=(0, 0, -5))
+            ch = bpy.context.active_object
+            ch.name = f"FX_SpitCollapse_Rock_{idx:02d}"
+            for v in ch.data.vertices:
+                v.co.x *= rng_v.uniform(0.65, 1.35)
+                v.co.y *= rng_v.uniform(0.65, 1.35)
+                v.co.z *= rng_v.uniform(0.55, 1.25)
+            ch.data.update()
+            ch.data.materials.append(mat_rock)
+
+        su.link_exclusive(ch, col_fx)
+        if hasattr(ch, "visible_shadow"):
+            ch.visible_shadow = False
+
+        # Start at smashed overhead beam, slam downward right around Lao Zhou (-0.24, -11.65) and bounce onto rails!
+        p_s = beam_hit + Vector((rng_v.uniform(-0.85, 0.85), rng_v.uniform(-0.45, 0.45), rng_v.uniform(-0.18, 0.18)))
+        vel = Vector((rng_v.uniform(-1.35, 1.35), rng_v.uniform(-2.6, 0.8), rng_v.uniform(-2.4, 0.4)))
+        spin = Vector((rng_v.uniform(-9, 9), rng_v.uniform(-9, 9), rng_v.uniform(-9, 9)))
+
+        su.keyframe_vis(ch, 1, False, recursive=False)
+        su.keyframe_vis(ch, f_imp, True, recursive=False)
+        if is_acid:
+            su.keyframe_vis(ch, f_imp + 38, False, recursive=False)
+
+        z_floor = 0.05
+        pos_c = p_s.copy()
+        v_c = vel.copy()
+        rot_c = Vector((rng_v.uniform(0, 6.28), rng_v.uniform(0, 6.28), rng_v.uniform(0, 6.28)))
+        dt = 1.0 / 30.0
+        for step in range(0, 26):
+            fr = f_imp + step
+            if step > 0:
+                v_c.z -= 12.5 * dt
+                pos_c += v_c * dt
+                rot_c += spin * dt
+                if pos_c.z < z_floor:
+                    pos_c.z = z_floor
+                    v_c.z = abs(v_c.z) * 0.22
+                    v_c.x *= 0.42
+                    v_c.y *= 0.42
+                    spin *= 0.35
+            ch.location = pos_c
+            ch.rotation_euler = (rot_c.x, rot_c.y, rot_c.z)
+            ch.keyframe_insert(data_path="location", frame=fr)
+            ch.keyframe_insert(data_path="rotation_euler", frame=fr)
+
+    # 5. Overhead Timber-Break Dust Cloud + Acid Vapor Mist (visceral impact right above Lao Zhou!)
+    spawn_explosion_smoke_clouds(
+        col_fx, origin=(-0.18, -11.45, 2.15),
+        blast_frame=f_imp, fade_end=f_imp + 34,
+        name_prefix="FX_VileSpitBeamDust", puff_count=5,
+        drift_vec=(0.0, -1.6, -0.85),
+        warm_tint=(0.24, 0.42, 0.14), cool_tint=(0.14, 0.13, 0.15),
+        max_radius=1.05, seed=677,
+    )
+    print(f"  [S06 VILE SPIT COLLAPSE] Built 4 glowing acid Vile Spit projectiles launching f={start_f} -> smashing overhead beam & dropping 22 timber/rock shards onto Lao Zhou at f={hit_f}!")
+
+
 def blend_cam_start_to_s05_exact(rig, blend_frames=8):
     scene = bpy.context.scene
     sampled = {}
@@ -585,8 +849,8 @@ def main():
         dropped.parent = None
         dropped.name = "FX_Dropped_Pickaxe"
         su.link_exclusive(dropped, col_fx)
-        dropped.location = (-0.52, 4.98, 0.055)
-        dropped.rotation_euler = (math.radians(88), math.radians(-4), math.radians(-22))
+        dropped.location = (0.48, 4.92, 0.055)
+        dropped.rotation_euler = (math.radians(88), math.radians(5), math.radians(28))
 
     tooth_l = bpy.data.objects.get("Breach_Tooth_06")
     tooth_r = bpy.data.objects.get("Breach_Tooth_08")
@@ -601,12 +865,12 @@ def main():
     if old_r:
         old_r.location = (1.14, 8.32, 0.22)
 
-    # 1. Attach Organic Domain-Warped Corruption Vein Spread Driver to `Mine_WetRock_Mat` & `Mine_MudGravel_Mat`!
+    # 1. Attach Photo-Realistic Damp Dark-Purple Corruption Tendril Driver to `Mine_WetRock_Mat` & `Mine_MudGravel_Mat`!
     for mname in ("Mine_WetRock_Mat", "Mine_MudGravel_Mat"):
         mat_c = bpy.data.materials.get(mname)
-        prog_n = su.attach_corruption_spread_driver(mat_c, origin=(1.88, -16.2, 0.72), max_radius=5.6)
+        prog_n = su.attach_corruption_spread_driver(mat_c, origin=(1.88, -16.2, 0.72), max_radius=4.6)
         if prog_n:
-            for f, pv in [(1, 0.0), (558, 0.0), (572, 0.14), (586, 0.28), (600, 0.42)]:
+            for f, pv in [(1, 0.0), (558, 0.0), (572, 0.11), (586, 0.21), (600, 0.32)]:
                 prog_n.outputs[0].default_value = pv
                 prog_n.outputs[0].keyframe_insert(data_path="default_value", frame=f)
 
@@ -653,7 +917,7 @@ def main():
     ]
     keyframe_worm_timeline(w1_whole_segs, w1_chase_curve, w_scale, w_spacing, w1_whole_kfs)
     animate_mandibles(w1_whole_segs[0].name, [
-        (1, 33.0), (18, 22.0), (80, 28.0), (180, 24.0), (260, 32.0), (276, 36.0),
+        (1, 33.0), (18, 22.0), (80, 28.0), (138, 12.0), (145, 38.0), (160, 36.0), (176, 22.0), (260, 32.0), (276, 36.0),
     ])
     # At `f=277` (exact explosion peak!), swap whole worm cleanly into SEPARATE Front Half + Rear Half!
     su.keyframe_vis(w1_whole_root, 1, True, recursive=True)
@@ -791,21 +1055,21 @@ def main():
     )
 
     # =========================================================================
-    # D. WORM #2 (THE BURROWED REAR HALF EMERGING OUT OF THE *OPPOSITE* ROCK WALL BEHIND THEM AT `f=406`!)
-    #    - Smashes straight out of RIGHT wall (`X=+1.92, Y=-20.5m`) sealing the `-Y` escape tunnel!
-    #    - Charges acid-green maw (`f=490..516`) -> BARRELS ALL THE WAY INTO THE CAMERA LENS (`0.36m` away at f=559,
-    #      full-screen swallowing jaws snapping shut at f=561!!) knocking the helmetcam spinning down onto the mud!!
+    # D. WORM #2 (THE BURROWED REAR HALF EMERGING OUT OF THE **SCREEN-RIGHT** WALL `X=-1.92` WHEN FACING `-Y`!)
+    #    - Physically the EXACT SAME West rock wall (`X=-1.92`) it burrowed into on screen-left when facing `+Y`!
+    #    - When protagonist whips 180° to face `-Y`, `X=-1.92` is SCREEN-RIGHT (`Forward(-Y) x Up(+Z) = -X`),
+    #      so Worm #2 smashes dramatically OUT OF THE RIGHT SIDE OF THE SCREEN across the rails, sealing the exit!
     # =========================================================================
     w2_pts = [
-        (12.0, -23.5, 1.75),  # Hidden behind opposite right tunnel rock wall
-        ( 7.5, -22.2, 1.70),
-        ( 4.0, -21.4, 1.65),
-        ( 1.92, -20.5, 1.55), # SMASHING STRAIGHT OUT OF OPPOSITE ROCK WALL (`FX_Wall2_Smash`) AT f=406!
-        ( 0.40, -20.0, 1.35), # Bursting across steel rails blocking exit!
-        (-0.70, -19.2, 1.50),
-        ( 0.15, -17.9, 1.66), # Rearing upright facing `+Y` charging acid-green maw!
-        ( 0.34, -15.0, 1.44), # Accelerating straight down the rails at protagonist!
-        ( 0.38, -13.78, 1.36),# FULL-SCREEN SWALLOW / STRIKE IMPACT (`0.98m` from lens — 100% frame-filling jaws, ZERO clip!)
+        (-12.0, -23.5, 1.75),  # Hidden behind screen-RIGHT tunnel rock wall (`X=-1.92` when looking `-Y`!)
+        ( -7.5, -22.2, 1.70),
+        ( -4.0, -21.4, 1.65),
+        ( -1.92, -20.5, 1.55), # SMASHING STRAIGHT OUT OF SCREEN-RIGHT ROCK WALL (`FX_Wall2_Smash`) AT f=406!
+        ( -0.40, -20.0, 1.35), # Bursting right-to-left across steel rails blocking exit!
+        (  0.70, -19.2, 1.50),
+        ( -0.15, -17.9, 1.66), # Rearing upright facing `+Y` charging acid-green maw!
+        (  0.28, -15.0, 1.44), # Accelerating straight down the rails at protagonist!
+        (  0.38, -13.78, 1.36),# FULL-SCREEN SWALLOW / STRIKE IMPACT (`0.98m` from lens — 100% frame-filling jaws!)
     ]
     w2_tilts = [0] * len(w2_pts)
     w2_curve = eow.build_coiling_3d_curve("EoW_S06_Worm2_OppositeWallCurve", col_eow, w2_pts, w2_tilts)
@@ -851,9 +1115,9 @@ def main():
         ld_b2.energy = en
         ld_b2.keyframe_insert(data_path="energy", frame=f)
 
-    # Opposite right-wall breach crater, flying rocks, splintered wood beams & rock dust at `f=406`!
+    # Screen-RIGHT wall breach crater (`X=-1.92` when looking `-Y`), flying rocks, splintered wood & dust at `f=406`!
     spawn_wall_breach_fx(
-        col_fx, wall_x=+1.92, wall_y=-20.5, wall_z=1.55, inward_dir_x=-1.0,
+        col_fx, wall_x=-1.92, wall_y=-20.5, wall_z=1.55, inward_dir_x=+1.0,
         smash_frame=406, frame_end=600, name_prefix="FX_Wall2_Smash", seed=609, with_splinters=True,
     )
 
@@ -873,12 +1137,12 @@ def main():
         },
         {
             "action": "11_S06_Fall_To_Knees",
-            "start": 150, "act_start": 40, "act_end": 78, "repeat": 1.0, "scale": 1.15,
-            "blend_in": 6.0, "prop": "none",
+            "start": 153, "act_start": 40, "act_end": 78, "repeat": 1.0, "scale": 1.12,
+            "blend_in": 5.0, "prop": "none",
         },
         {
             "action": "11_S06_Fall_To_Knees",
-            "start": 192, "act_start": 74, "act_end": 80, "repeat": 25.0, "scale": 2.8,
+            "start": 194, "act_start": 74, "act_end": 80, "repeat": 25.0, "scale": 2.8,
             "blend_in": 6.0, "prop": "none",
         },
     ]
@@ -889,19 +1153,16 @@ def main():
         (1,   (-0.54,   7.02, -0.02), 170.0),
         (12,  (-0.52,   6.95, -0.02),  90.0),
         (20,  (-0.42,   6.72, -0.02),   0.6),
-        (150, (-0.24, -11.40, -0.02),   0.6),  # 130f * 0.1394m/f = 18.12m EXACT ZERO-SLIDE SPRINT!
-        (178, (-0.24, -12.55, -0.02),  22.0),  # Hard fall onto wet steel rails!
-        (210, (-0.24, -12.55, -0.02), 145.0),  # Looking back at Worm #1
-        (406, (-0.24, -12.55, -0.02), 145.0),
-        (422, (-0.24, -12.55, -0.02),  15.0),  # Snaps toward opposite wall smash!
-        (600, (-0.24, -12.55, -0.02),  15.0),
+        (153, (-0.24, -11.65, -0.02),   0.6),  # 133f * 0.138m/f EXACT ZERO-SLIDE SPRINT until sonic shockwave hits at f=154!
+        (180, (-0.24, -12.55, -0.02),  22.0),  # Knocked hard onto wet steel rails — LOCKED! ZERO rotation after falling!
+        (600, (-0.24, -12.55, -0.02),  22.0),
     ]
     for f, loc, yaw_deg in lz_path:
         arm.location = loc
         arm.rotation_euler = (base_rx, 0.0, math.radians(yaw_deg))
         arm.keyframe_insert(data_path="location", frame=f)
         arm.keyframe_insert(data_path="rotation_euler", frame=f)
-    set_linear_loc_between(arm, 20, 150)
+    set_linear_loc_between(arm, 20, 153)
 
     lz_lamp = bpy.data.objects.get("Miner_Headlamp_Spot")
     if lz_lamp and lz_lamp.type == 'LIGHT':
@@ -938,9 +1199,12 @@ def main():
         (68,  ( 0.38,  -1.75, 1.44), ( 0.05,   5.50, 1.55),  -5.5),  # Look-back while sprinting!
         (94,  ( 0.36,  -5.40, 1.44), ( 0.00,   1.80, 1.50),  -4.0),
         (108, ( 0.36,  -7.45, 1.44), (-0.24, -14.50, 1.18),   3.5),
-        # Beat 2: Lao Zhou falls -> Protagonist brakes & rushes back beside him!
-        (148, ( 0.40, -12.60, 1.44), (-0.24, -17.50, 1.05),   1.5),
-        (170, ( 0.42, -14.15, 1.42), (-0.24, -12.55, 0.72),  -5.0),
+        # Beat 2: Hearing Boss's deafening screech, protagonist whips back (`f=140..149`) JUST IN TIME TO WITNESS
+        #         the supersonic roar shockwave blast out of the Boss's jaws & knock Lao Zhou down (`f=145..168`)!
+        (134, ( 0.38, -11.60, 1.44), (-0.24, -17.50, 1.12),   1.8),
+        (147, ( 0.44, -13.65, 1.42), ( 0.05,  -4.50, 1.38),  -4.5),  # Whipped back `+Y`: catching Sonic Wave blasting from Boss!
+        (156, ( 0.44, -14.25, 1.40), (-0.12, -10.80, 1.15),  -6.0),  # Sonic Wave SLAMS Lao Zhou off his feet onto tracks!
+        (172, ( 0.42, -14.18, 1.42), (-0.22, -12.40, 0.78),  -4.2),  # Watching trailing ripple wash over fallen Lao Zhou!
         (196, ( 0.48, -12.75, 1.36), (-0.22, -12.40, 0.65),  -2.0),
         (214, ( 0.50, -12.52, 1.40), ( 0.10,  -5.80, 1.42),   0.8),
         # Beat 3: Aim & throw lit red dynamite into EXPOSED MID-BODY `(0.30, -5.85, 1.50)`!
@@ -953,8 +1217,8 @@ def main():
         (362, ( 0.50, -12.66, 1.40), ( 0.45,  -5.00, 1.55),   1.8),  # HORROR: NEW HEAD SPROUTING OUT OF SEVERED STUMP!!
         (386, ( 0.50, -12.68, 1.40), (-1.55,  -6.00, 1.50),  -2.2),  # Tracking LEFT as regenerated Rear Half BURROWS INTO LEFT WALL!!
         (404, ( 0.50, -12.70, 1.40), (-1.65,  -6.00, 1.48),  -1.5),  # Tail vanishes into wall -> CRASH BEHIND!!
-        # Beat 5: WHIP 180° to `-Y` -> BURROWED WORM SMASHES OUT OF OPPOSITE RIGHT ROCK WALL (`Y=-20.5m`)!
-        (416, ( 0.46, -12.70, 1.40), ( 0.85, -20.20, 1.48),  -4.5),  # Catching opposite-wall smash & flying beams!
+        # Beat 5: WHIP 180° to `-Y` -> BURROWED WORM SMASHES OUT OF SCREEN-RIGHT ROCK WALL (`X=-1.92, Y=-20.5m`)!
+        (416, ( 0.46, -12.70, 1.40), (-0.85, -20.20, 1.48),  -4.5),  # Catching RIGHT-side wall smash & flying beams!
         (444, ( 0.44, -12.72, 1.40), (-0.05, -19.00, 1.52),   1.6),
         (458, ( 0.44, -12.72, 1.40), (-0.05, -18.80, 1.55),   1.0),
         # Beat 6: Frantic DOUBLE-TAKE BOTH WAYS (`+Y` revived Front Half <-> `-Y` Wall-Breaker Worm #2) -> SWALLOW STRIKE!!
@@ -980,6 +1244,7 @@ def main():
     ]
     shake_windows = [
         (1,   14,  0.030, 1.80, 16.0),
+        (152, 172, 0.068, 4.60, 18.5),   # SUPERSONIC BOSS ROAR SHOCKWAVE IMPACT SHAKE knocking Lao Zhou down!
         (275, 304, 0.085, 5.20, 19.0),   # Mid-body dynamite blast shockwave!
         (371, 392, 0.035, 2.10, 15.0),   # Left-wall burrow rumble!
         (405, 434, 0.075, 4.40, 17.0),   # Opposite right-wall shattering impact!
@@ -992,6 +1257,10 @@ def main():
         shake_windows=shake_windows, walk_windows=walk_windows, seed=606,
     )
     blend_cam_start_to_s05_exact(rig, blend_frames=8)
+
+    # 4B. Supersonic Boss Roar Shockwave erupting from Worm #1's jaws (`f=145`) & knocking Lao Zhou down (`f=154`)!
+    spawn_boss_sonic_knockdown_wave(scene, col_fx, w1_whole_segs[0], start_f=145, hit_f=154)
+    su.animate_mine_lamp_flicker(frame_start=146, frame_end=172, drop_prob=0.45, min_mult=0.25, max_mult=1.30, seed=600)
 
     # 5. Real Gloved Right Hand Throwing Dynamite + Smooth Fiery Mid-Body Blast + Billowing Smoke & Volumetric Dust!
     fp_hand = extract_fp_right_hand_throw(scene, arm, col_fx, rig)
@@ -1012,24 +1281,30 @@ def main():
             if pos.y < -12.2:
                 su.keyframe_vis(o, 540, False, recursive=False)
     scene.frame_set(1)
+    # Tier 2 Fix: DELETE the fake smooth cream-bun orange fireball sphere!
+    # Replace with a realistic 3-frame blinding white-amber high-energy blast point-light overexposure flash + dense dark blast smoke + flying purple scales!
     fb_obj = bpy.data.objects.get("FX_S06_MidBodyBlast_Fireball")
     if fb_obj:
-        sub = fb_obj.modifiers.new("SmoothSub", 'SUBSURF')
-        sub.levels = 1
-        sub.render_levels = 2
-        if fb_obj.data.materials:
-            nt_fb = fb_obj.data.materials[0].node_tree
-            em_n = su.find_node(nt_fb, 'EMISSION')
-            if em_n:
-                em_n.inputs["Strength"].default_value = 14.0
+        bpy.data.objects.remove(fb_obj, do_unlink=True)
+
+    ld_bf = bpy.data.lights.new("FX_S06_MidBlastOverexpFlash", type='POINT')
+    ld_bf.color = (1.0, 0.78, 0.42)
+    ld_bf.shadow_soft_size = 0.65
+    ld_bf.use_shadow = False
+    lo_bf = bpy.data.objects.new("FX_S06_MidBlastOverexpFlash", ld_bf)
+    col_fx.objects.link(lo_bf)
+    lo_bf.location = (0.30, -5.85, 1.50)
+    for fr, en in [(1, 0.0), (275, 0.0), (276, 11500.0), (277, 5800.0), (278, 1600.0), (280, 260.0), (284, 0.0)]:
+        ld_bf.energy = en
+        ld_bf.keyframe_insert(data_path="energy", frame=fr)
 
     # Billowing explosion smoke & dust clouds (`f=276..374`) + ceiling pebble fallout + volumetric tunnel dust surge!
     spawn_explosion_smoke_clouds(
         col_fx, origin=(0.30, -5.85, 1.45),
         blast_frame=276, fade_end=374,
-        name_prefix="FX_S06_DynBlastSmoke", puff_count=12,
-        drift_vec=(-0.15, -2.8, 0.48), warm_tint=(0.56, 0.24, 0.07), cool_tint=(0.14, 0.12, 0.16),
-        max_radius=1.70, seed=622,
+        name_prefix="FX_S06_DynBlastSmoke", puff_count=15,
+        drift_vec=(-0.15, -2.8, 0.48), warm_tint=(0.64, 0.28, 0.08), cool_tint=(0.14, 0.12, 0.16),
+        max_radius=1.85, seed=622,
     )
     su.spawn_falling_pebbles(
         col_fx, "FX_BlastCeilingGrit", quake_frame=278, frame_end=345,

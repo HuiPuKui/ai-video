@@ -299,10 +299,11 @@ def build_field_terminal(scene, arm, col_fx, cam_rig):
             _add_box(f"Term_Key_{row}_{col_i}", (kx, ky, 0.0185), (0.022, 0.013, 0.006), km, bevel=0.0012)
 
     # 3 Swappable 4:3 High-Res LCD Screen Planes (`0.136m x 0.102m`) facing +Z cleanly toward camera!
+    # (Tier 2 Fix: Crisp non-blooming emission strengths so mobile Chinese text never blurs!)
     screen_specs = [
-        ("Term_Screen_S1_Scan",   os.path.join(TERM_TEX_DIR, "term_screen_s1_scan.png"),   2.4, 1,  63, 0.0201),
-        ("Term_Screen_S2_Glitch", os.path.join(TERM_TEX_DIR, "term_screen_s2_glitch.png"), 3.2, 64, 68, 0.0203),
-        ("Term_Screen_S3_Awoke",  os.path.join(TERM_TEX_DIR, "term_screen_s3_awoke.png"),  2.6, 69, 150, 0.0205),
+        ("Term_Screen_S1_Scan",   os.path.join(TERM_TEX_DIR, "term_screen_s1_scan.png"),   1.38, 1,  63, 0.0201),
+        ("Term_Screen_S2_Glitch", os.path.join(TERM_TEX_DIR, "term_screen_s2_glitch.png"), 1.95, 64, 68, 0.0203),
+        ("Term_Screen_S3_Awoke",  os.path.join(TERM_TEX_DIR, "term_screen_s3_awoke.png"),  1.48, 69, 150, 0.0205),
     ]
     for sname, spath, em_str, f_on, f_off, z_off in screen_specs:
         bpy.ops.mesh.primitive_plane_add(size=1.0, location=(0, 0, 0))
@@ -371,17 +372,18 @@ def build_field_terminal(scene, arm, col_fx, cam_rig):
             su.keyframe_vis(ch, 1, True, recursive=False)
             su.keyframe_vis(ch, 142, False, recursive=False)
 
-    base_loc = Vector((-0.090, 0.002, -0.355))
-    base_rot = (math.radians(-3.5), math.radians(17.0), math.radians(-2.0))
+    # Tier 2 Fix: Pull terminal ~26% closer & flatter to lens so enlarged official Chinese alerts read effortlessly on mobile!
+    base_loc = Vector((-0.064, 0.008, -0.264))
+    base_rot = (math.radians(-2.2), math.radians(11.0), math.radians(-1.2))
 
     term_kfs = [
-        (1,   (-0.26, -0.34, -0.36), (-18.0, 26.0,  14.0)),   # Down-left below frame
-        (16,  (-0.090,  0.002, -0.355), (-3.5, 17.0, -2.0)),  # Snapped up into crisp left foreground!
-        (63,  (-0.088,  0.004, -0.352), (-3.0, 16.5, -1.8)),  # Subtle nervous hold reading #01/#02
-        (66,  (-0.096, -0.004, -0.342), (-6.5, 19.5, -5.0)),  # Electric glitch jolt!
-        (72,  (-0.084,  0.006, -0.340), (-2.5, 15.5, -1.5)),  # Pulling slightly closer in shock reading "世界吞噬怪苏醒了！"
-        (126, (-0.086,  0.002, -0.344), (-3.0, 16.0, -1.8)),  # Frozen half-beat in dread
-        (139, (-0.30,  -0.38,  -0.35),  (-24.0, 28.0,  18.0)), # Yanked rapidly down-left out of frame!
+        (1,   (-0.24, -0.32, -0.29), (-18.0, 22.0,  12.0)),   # Down-left below frame
+        (16,  (-0.064,  0.008, -0.264), (-2.2, 11.0, -1.2)),  # Snapped up LARGE & SHARP in left foreground!
+        (63,  (-0.062,  0.010, -0.262), (-2.0, 10.5, -1.0)),  # Steady hold reading huge green #01/#02 lines
+        (66,  (-0.070,  0.002, -0.254), (-5.2, 13.5, -4.0)),  # Electric glitch jolt!
+        (72,  (-0.058,  0.012, -0.252), (-1.8, 10.0, -0.8)),  # Pulling even closer in shock reading "世界吞噬怪苏醒了！"
+        (126, (-0.060,  0.008, -0.256), (-2.0, 10.5, -1.0)),  # Frozen half-beat in dread
+        (139, (-0.28,  -0.36,  -0.29),  (-24.0, 26.0,  16.0)), # Yanked rapidly down-left out of frame!
     ]
     for f, loc, rdeg in term_kfs:
         root.location = loc
@@ -394,9 +396,9 @@ def build_field_terminal(scene, arm, col_fx, cam_rig):
         if f in (63, 66, 72):
             continue
         t = f / 30.0
-        amp = 0.0022 if f < 64 else 0.0038
+        amp = 0.0018 if f < 64 else 0.0030
         u_zoom = max(0.0, min(1.0, (f - 68) / 8.0))
-        z_cur = -0.344 + 0.012 * u_zoom
+        z_cur = -0.262 + 0.009 * u_zoom
         root.location = (
             base_loc.x + math.sin(t * 7.3) * amp,
             base_loc.y + math.cos(t * 8.9) * amp,
@@ -431,8 +433,8 @@ def main():
         dropped.parent = None
         dropped.name = "FX_Dropped_Pickaxe"
         su.link_exclusive(dropped, col_fx)
-        dropped.location = (-0.52, 4.98, 0.055)
-        dropped.rotation_euler = (math.radians(88), math.radians(-4), math.radians(-22))
+        dropped.location = (0.48, 4.92, 0.055)
+        dropped.rotation_euler = (math.radians(88), math.radians(5), math.radians(28))
 
     # Open clean double-lane stepping clearance past ShadowOrb_03 (`(0.0, 7.25)`) so BOTH cameraman (left) & Lao Zhou (right)
     # walk smoothly through the jagged breach archway into the pitch-black corruption cavern!
@@ -539,11 +541,11 @@ def main():
         cam_lamp.data.energy = he
         cam_lamp.data.keyframe_insert(data_path="energy", frame=f)
 
-    # Enable shallow DoF on BOTH 16:9 and 9:16 cameras!
+    # Enable sharp DoF locked cleanly onto closer terminal (`0.258m`), then snapping to Lao Zhou!
     for cam in (cam_16, cam_9):
         cam.data.dof.use_dof = True
-        cam.data.dof.aperture_fstop = 2.6
-        for f, fd in [(1, 2.2), (16, 0.355), (68, 0.352), (76, 0.340), (126, 0.342), (138, 2.35), (150, 2.40)]:
+        cam.data.dof.aperture_fstop = 3.8
+        for f, fd in [(1, 2.2), (16, 0.264), (68, 0.262), (76, 0.252), (126, 0.255), (138, 2.35), (150, 2.40)]:
             cam.data.dof.focus_distance = fd
             cam.data.dof.keyframe_insert(data_path="focus_distance", frame=f)
 

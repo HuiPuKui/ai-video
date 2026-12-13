@@ -86,17 +86,18 @@ def main():
     base_rx = arm.rotation_euler.x
     lz_path = [
         (1,   ( 0.08, 4.74, -0.02), 180.0),   # Facing +Y purple wall — pickaxe strikes directly into Ebonstone!
-        (54,  ( 0.08, 4.74, -0.02), 180.0),   # Finish 2nd overhead strike cleanly
-        (68,  ( 0.18, 5.26, -0.02), 166.0),   # Kneel right next to protruding right-center Ebonstone boulder
-        (93,  ( 0.18, 5.26, -0.02), 166.0),   # Hold kneeling spot while withdrawing empty hand (ZERO slide!)
-        (100, ( 0.08, 5.02, -0.02), 344.0),   # Fully UPRIGHT on both feet & turned to face straight down `-Y`!
+        (56,  ( 0.08, 4.74, -0.02), 180.0),   # Finish 2nd overhead strike cleanly & lower hands before dropping pickaxe
+        (68,  ( 0.16, 5.14, -0.02), 255.0),   # Kneel in clean side profile facing LEFT toward front of Ebon_Strata_LowL!
+        (93,  ( 0.16, 5.14, -0.02), 255.0),   # Hold kneeling spot while planting visible red dynamite on left rock!
+        (100, ( 0.06, 4.98, -0.02), 344.0),   # Smooth 89° rise & turn onto both feet facing straight down `-Y`!
         (108, (-0.12, 3.82, -0.02), 352.0),   # Running STRAIGHT down -Y aisle (>1.40m clear of left wall!)
         (115, (-0.34, 2.50, -0.02), 350.0),   # Still straight past alcove corner timber (Y=2.0, X=-1.52 -> 1.18m clear!)
         (121, (-0.60, 1.28, -0.02), 332.0),   # Reaching open alcove doorway threshold — begin turning into alcove!
         (125, (-1.18, 0.70, -0.02), 295.0),   # Banking cleanly through wide-open doorway (Y=+0.70, ZERO wall/crate hit!)
         (131, (-2.05, 0.56, -0.02), 275.0),   # Inside open alcove center (clear of Crate3 Y>=1.25 & Crate1 Y<=-0.71!)
-        (138, (-2.18, 0.62, -0.02), 232.0),   # Ducking low behind timber blast shelter wall
-        (165, (-2.18, 0.62, -0.02), 232.0),
+        (138, (-2.12, 0.62, -0.02), 232.0),   # Ducking low behind timber blast shelter wall
+        (158, (-2.12, 0.62, -0.02), 232.0),   # Ride out blast shockwave inside alcove
+        (165, (-1.96, 0.66, -0.02), 220.0),   # Begin leaning/stepping out right into S02 f=1 seamless continuation!
     ]
     for f, loc, yaw_deg in lz_path:
         arm.location = loc
@@ -104,14 +105,17 @@ def main():
         arm.keyframe_insert(data_path="location", frame=f)
         arm.keyframe_insert(data_path="rotation_euler", frame=f)
 
-    # --- PHYSICAL PICKAXE DROP CONTINUITY (ZERO TELEPORT & ZERO BODY CLIP!) ---
-    # Release right after Strike #2 recoil at f=54 while pickaxe is cleanly IN FRONT of Lao Zhou's waist
-    # (Y≈5.25 > body Y=4.74), then drop down-and-left onto open wet mud at (-0.54, 4.98, 0.055) —
-    # ALWAYS staying in front/left of his body so it NEVER crosses behind his head or back!
-    release_f = 54
+    # --- PHYSICAL PICKAXE DROP CONTINUITY (LOWERED WITH HANDS TO WAIST, THEN CLEAN GRAVITY DROP!) ---
+    # Keep pickaxe held in his hands through f=59 (overriding strip #2's f=57 hide!) so his own hands
+    # carry it DOWN from head level to waist level (Z≈0.85m), then release at f=60 so it drops straight
+    # down to the wet mud right beside him at (+0.48, 4.92, 0.055) — ZERO mid-air flying!
+    release_f = 60
     orig_pick = bpy.data.objects.get("picke_dirty_01")
     pick_root = bpy.data.objects.get("Miner_Pickaxe_Root")
     if orig_pick and pick_root:
+        # Keep hand-held pickaxe visible through f=59 so evaluated matrix follows his lowering hands!
+        su.keyframe_vis(pick_root, 57, True)
+        su.keyframe_vis(pick_root, release_f - 1, True)
         scene.frame_set(release_f)
         deps = bpy.context.evaluated_depsgraph_get()
         p_mw = orig_pick.evaluated_get(deps).matrix_world.copy()
@@ -133,46 +137,42 @@ def main():
         su.keyframe_vis(dropped, 1, False, recursive=False)
         su.keyframe_vis(dropped, release_f, True, recursive=False)
 
-        # Open wet mud resting spot cleanly to Lao Zhou's front-left (clear of left rubble X<-0.68 & body X>0.0)
-        land_f = release_f + 8       # f=62: hits mud after 0.27s natural gravity drop
-        bounce_f = release_f + 10    # f=64: subtle 3cm bounce
-        settle_f = release_f + 12    # f=66: settled flat on mud
-        end_pos = Vector((-0.52, 4.98, 0.055))
-        end_quat = Euler((math.radians(88), math.radians(-4), math.radians(-22)), 'XYZ').to_quaternion()
-        # Ensure shortest-arc quaternion slerp (no wild spin through body!)
+        # Natural short drop right beside his right foot (+0.48, 4.92, 0.055) — pure gravity fall, zero fling!
+        land_f = release_f + 7       # f=67: hits wet mud naturally under gravity
+        bounce_f = release_f + 9     # f=69: subtle 1.5cm dead mud thud bounce
+        settle_f = release_f + 11    # f=71: settled flat on mud
+        end_pos = Vector((0.48, 4.92, 0.055))
+        end_quat = Euler((math.radians(88), math.radians(5), math.radians(28)), 'XYZ').to_quaternion()
         if p_quat0.dot(end_quat) < 0.0:
             end_quat = -end_quat
 
         T_fall = (land_f - release_f) / 30.0
-        vz0 = (end_pos.z - p_pos0.z + 4.9 * T_fall * T_fall) / T_fall
+        vz0 = min(0.0, (end_pos.z - p_pos0.z + 4.9 * T_fall * T_fall) / T_fall)
 
         for cf in range(release_f, settle_f + 1):
             if cf <= land_f:
                 u = (cf - release_f) / float(land_f - release_f)
                 dt = (cf - release_f) / 30.0
-                # Toss cleanly LEFT while staying ahead in Y so it falls down his left front side!
-                u_x = math.sqrt(u) * 0.94
-                u_y = u * 0.94
                 pos = Vector((
-                    p_pos0.x + (end_pos.x - p_pos0.x) * u_x,
-                    p_pos0.y + (end_pos.y - p_pos0.y) * u_y,
+                    p_pos0.x + (end_pos.x - p_pos0.x) * (u * 0.94),
+                    p_pos0.y + (end_pos.y - p_pos0.y) * (u * 0.94),
                     max(end_pos.z, p_pos0.z + vz0 * dt - 4.9 * dt * dt),
                 ))
-                q = p_quat0.slerp(end_quat, min(1.0, u * 0.92))
+                q = p_quat0.slerp(end_quat, min(1.0, u * 0.90))
             elif cf <= bounce_f:
                 bu = (cf - land_f) / float(bounce_f - land_f)
                 pos = Vector((
                     p_pos0.x + (end_pos.x - p_pos0.x) * (0.94 + 0.04 * bu),
                     p_pos0.y + (end_pos.y - p_pos0.y) * (0.94 + 0.04 * bu),
-                    end_pos.z + 0.03 * math.sin(bu * math.pi * 0.5),
+                    end_pos.z + 0.015 * math.sin(bu * math.pi * 0.5),
                 ))
-                q = p_quat0.slerp(end_quat, 0.92 + 0.05 * bu)
+                q = p_quat0.slerp(end_quat, 0.90 + 0.07 * bu)
             else:
                 su_b = (cf - bounce_f) / float(settle_f - bounce_f)
                 pos = Vector((
                     p_pos0.x + (end_pos.x - p_pos0.x) * (0.98 + 0.02 * su_b),
                     p_pos0.y + (end_pos.y - p_pos0.y) * (0.98 + 0.02 * su_b),
-                    end_pos.z + 0.03 * (1.0 - su_b),
+                    end_pos.z + 0.015 * (1.0 - su_b),
                 ))
                 q = end_quat
             dropped.location = pos
@@ -182,40 +182,51 @@ def main():
         print(f"  [PICKAXE DROP] Released cleanly at f={release_f} pos={tuple(round(v,2) for v in p_pos0)} -> settled f={settle_f} pos={tuple(round(v,2) for v in end_pos)}")
 
     # --- SEAMLESS HAND-TO-ROCK DYNAMITE HANDOFF ---
-    # Reveal hand-held dynamite at f=63 (as Lao Zhou finishes kneeling down), sample exact press at f=70..86
+    # Reveal hand-held dynamite at f=64 (as Lao Zhou kneels facing LEFT toward Ebon_Strata_LowL!), sample exact press f=70..86
     dyn_hand = bpy.data.objects.get("Miner_Dynamite_Root")
     best_f = 78
     best_score = -1e9
     best_mat = None
     if dyn_hand:
         su.keyframe_vis(dyn_hand, 1, False)
-        su.keyframe_vis(dyn_hand, 63, True)
+        su.keyframe_vis(dyn_hand, 64, True)
         for cf in range(70, 86):
             scene.frame_set(cf)
             deps = bpy.context.evaluated_depsgraph_get()
             mw = dyn_hand.evaluated_get(deps).matrix_world.copy()
-            score = mw.translation.y - 0.8 * mw.translation.z
+            # Lao Zhou faces LEFT (-0.96, +0.26) -> press peak is furthest LEFT & low!
+            score = (-0.95 * mw.translation.x + 0.25 * mw.translation.y) - 0.55 * mw.translation.z
             if score > best_score:
                 best_score = score
                 best_f = cf
                 best_mat = mw
+        # Nudge planted dynamite cleanly onto the VISIBLE front-facing side of Ebon_Strata_LowL (never buried inside rock!)
+        if best_mat is not None:
+            best_mat = best_mat.copy()
+            best_mat.translation.x = min(best_mat.translation.x, -0.36)
+            best_mat.translation.y = min(best_mat.translation.y, 5.48)
+            best_mat.translation.z = max(best_mat.translation.z, 0.36)
         print(f"  [DYNAMITE HANDOFF] Exact press at f={best_f}, world_pos={tuple(round(v,3) for v in best_mat.translation)}")
         su.keyframe_vis(dyn_hand, best_f, False)
 
     if best_mat is not None:
         blast_origin = best_mat.translation.copy()
-        su.build_planted_dynamite(
+        planted_root = su.build_planted_dynamite(
             col_fx, name="FX_Planted_Dynamite",
             matrix_world=best_mat,
             show_frame=best_f, hide_frame=145,
         )
+        if planted_root:
+            planted_root.scale = (1.28, 1.28, 1.28)
     else:
-        blast_origin = Vector((0.36, 5.72, 0.30))
-        su.build_planted_dynamite(
+        blast_origin = Vector((-0.40, 5.46, 0.38))
+        planted_root = su.build_planted_dynamite(
             col_fx, name="FX_Planted_Dynamite",
-            loc=blast_origin, rot_deg=(18.0, -8.0, 12.0),
+            loc=blast_origin, rot_deg=(18.0, -18.0, 24.0),
             show_frame=78, hide_frame=145,
         )
+        if planted_root:
+            planted_root.scale = (1.28, 1.28, 1.28)
 
     # Find exact pickaxe head world position at BOTH seamless impact frames (f=15..28 and f=44..54)!
     pick_mesh = bpy.data.objects.get("picke_dirty_01")
@@ -252,29 +263,48 @@ def main():
             mat_name="FX_PurpleEbonSpark_Mat",
         )
 
-    # 3. Detonation Fireball, Flash Light, Flying Ebonstone Chunks & Lamp Flicker at f=145!
+    # 3. Detonation Fireball, Flash Light, Flying Ebonstone Chunks, Thick Blast Smoke & Lamp Flicker at f=145!
     su.build_blast_explosion(
         col_fx, "FX_EbonBlast", origin=(blast_origin.x, blast_origin.y + 0.08, max(0.70, blast_origin.z + 0.32)),
         blast_frame=145, duration=14, debris_count=28, seed=303,
     )
     su.animate_mine_lamp_flicker(frame_start=145, frame_end=165, drop_prob=0.45, seed=17)
 
+    # Surge volumetric post-blast smoke right after detonation so S01 f=165 hands off heavy smoke seamlessly to S02 f=1!
+    vol_mat = bpy.data.materials.get("Mine_DustHaze_Mat")
+    if vol_mat and vol_mat.node_tree:
+        vs = su.find_node(vol_mat.node_tree, 'VOLUME_SCATTER')
+        if vs:
+            orig_d = vs.inputs["Density"].default_value
+            orig_c = tuple(vs.inputs["Color"].default_value)
+            for f, dens, col_rgb in [
+                (1,   orig_d, orig_c),
+                (144, orig_d, orig_c),
+                (149, 0.24,   (0.72, 0.65, 0.58, 1.0)),
+                (165, 0.20,   (0.68, 0.63, 0.58, 1.0)),
+            ]:
+                vs.inputs["Density"].default_value = dens
+                vs.inputs["Density"].keyframe_insert(data_path="default_value", frame=f)
+                vs.inputs["Color"].default_value = col_rgb
+                vs.inputs["Color"].keyframe_insert(data_path="default_value", frame=f)
+
     # 4. First-Person MINECAM-07 Rig (Dual 16:9 + 9:16)
-    #    - f=1..78: 3/4 left-rear view clearly showing continuous overhead pickaxe swings, purple sparks,
-    #      physical pickaxe drop onto wet mud, and right-hand dynamite press onto rock!
-    #    - f=98..134: Cameraman retreats straight down tunnel, then ducks into Left Blast Alcove behind Lao Zhou
-    #      with a clean unobstructed sightline past the alcove corner straight to the sizzling dynamite & blast!
+    #    - f=1..84: Clean view of continuous overhead pickaxe swings, purple sparks, natural gravity pickaxe drop,
+    #      and UNOBSTRUCTED 3/4 view of Lao Zhou kneeling LEFT-FACING pressing red dynamite onto left Ebonstone!
+    #    - f=98..165: Cameraman retreats into Left Blast Alcove, flinches at blast, and peeks into smoky breach
+    #      at exact handoff pose for seamless 1-take continuation into S02 f=1!
     rig, cam_16, cam_9, cam_lamp = su.create_minecam_rig(scene, col_cam, lens_16x9=22.0, lens_9x16=18.5, headlamp_energy=240.0)
     cam_kfs = [
         (1,   (-1.02,  2.38, 1.50), ( 0.18, 5.25, 1.42),  0.0),   # 0:00 3/4 left-rear view of continuous 2-strike smash
-        (54,  (-1.04,  2.28, 1.48), ( 0.15, 5.15, 1.32),  0.6),   # React to 2nd purple spark clang & pickaxe release
-        (78,  (-1.08,  2.05, 1.38), ( 0.24, 5.45, 0.58), -0.8),   # Watch Lao Zhou kneeling & pressing red dynamite onto rock
-        (104, (-1.18,  0.70, 1.42), (-0.05, 4.40, 1.05), -1.8),   # Backing down tunnel toward alcove entrance
+        (54,  (-0.85,  2.32, 1.44), ( 0.12, 5.10, 1.18),  0.5),   # React to 2nd purple spark clang & natural waist-level pickaxe drop
+        (78,  (-0.32,  2.30, 1.28), (-0.22, 5.38, 0.44), -0.6),   # Unobstructed view: Lao Zhou kneeling LEFT pressing bright red dynamite!
+        (92,  (-0.42,  2.12, 1.32), (-0.20, 5.32, 0.54), -0.8),   # Holds view of sizzling red dynamite on left rock before running!
+        (104, (-1.12,  0.70, 1.42), (-0.05, 4.40, 1.05), -1.8),   # Backing down tunnel toward alcove entrance
         (118, (-1.85, -0.18, 1.34), (-0.42, 2.35, 1.02), -2.2),   # Already inside open alcove doorway giving Lao Zhou plenty of room!
         (134, (-1.96, -0.30, 1.28), (-0.25, 4.85, 0.85), -2.0),   # Sheltered beside Lao Zhou inside Left Alcove!
         (144, (-1.94, -0.28, 1.26), (blast_origin.x, blast_origin.y, max(0.50, blast_origin.z + 0.22)), -1.8),
         (149, (-2.12, -0.42, 1.16), (-0.08, 5.45, 1.02), -6.5),   # Flinching back from blinding blast wave!
-        (165, (-1.88, -0.24, 1.28), ( 0.02, 6.80, 0.98), -1.2),   # Peeking back out into newly blasted purple breach!
+        (165, (-1.82, -0.18, 1.30), ( 0.02, 6.80, 0.98), -1.0),   # Peeking back out into smoky purple breach -> EXACT S02 f=1!
     ]
     h1_f = hit_frames[0][0]
     h2_f = hit_frames[1][0]
@@ -282,11 +312,18 @@ def main():
         (h1_f, h1_f + 5,  0.015, 0.9, 14.0),   # Purple clang 1 micro-jolt
         (h2_f, h2_f + 5,  0.018, 1.1, 14.0),   # Purple clang 2 micro-jolt
         (100,  132,       0.024, 1.4,  4.8),   # Backing up fast into alcove footsteps
-        (145,  165,       0.110, 5.8, 18.0),   # VIOLENT BLAST SHOCKWAVE SHAKE!
+        (145,  160,       0.110, 5.8, 18.0),   # VIOLENT BLAST SHOCKWAVE SHAKE (settles smoothly into S02 f=1!)
     ]
     su.keyframe_cam_track(rig, cam_kfs, 1, 165, breath_amp=0.011, breath_freq=0.38, shake_windows=shake_windows, seed=101)
 
     su.configure_shot_viewport(scene)
+    scene.frame_set(165)
+    deps165 = bpy.context.evaluated_depsgraph_get()
+    re165 = rig.evaluated_get(deps165)
+    c165_loc = re165.matrix_world.translation.copy()
+    c165_rot = re165.matrix_world.to_euler('XYZ')
+    print(f"  [S01 END HANDOFF f=165] CAM_LOC=({c165_loc.x:.4f}, {c165_loc.y:.4f}, {c165_loc.z:.4f}) CAM_ROT_DEG=({math.degrees(c165_rot.x):.3f}, {math.degrees(c165_rot.y):.3f}, {math.degrees(c165_rot.z):.3f})")
+
     scene.frame_set(h1_f)
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
     print(f"[SAVED] {OUT_BLEND}")

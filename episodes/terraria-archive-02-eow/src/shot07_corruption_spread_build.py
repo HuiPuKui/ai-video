@@ -120,14 +120,14 @@ def freeze_s06_end_and_clean(scene):
     return rig, end_cam_loc, end_cam_rot, hat_root
 
 
-def spawn_drifting_corruption_spores(col_fx, frame_start=1, frame_end=270, count=26, seed=707):
-    """Subtle tiny glowing violet corruption spore motes rising gently out of the spreading wall cracks."""
+def spawn_drifting_corruption_spores(col_fx, frame_start=1, frame_end=270, count=18, seed=707):
+    """Delicate tiny moody deep-violet corruption spore motes rising gently out of the creeping wall cracks."""
     rng = random.Random(seed)
     mat_sp = su.make_emissive_mat(
         "S07_CorruptionSpore_Mat",
-        (0.45, 0.10, 0.92, 1.0), (0.62, 0.16, 1.0, 1.0), 4.8, roughness=0.2,
+        (0.32, 0.06, 0.72, 1.0), (0.48, 0.10, 0.92, 1.0), 2.1, roughness=0.25,
     )
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.012, location=(0, 0, -5))
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.007, location=(0, 0, -5))
     proto = bpy.context.active_object
     me = proto.data
     me.materials.append(mat_sp)
@@ -158,10 +158,90 @@ def spawn_drifting_corruption_spores(col_fx, frame_start=1, frame_end=270, count
             sp.keyframe_insert(data_path="scale", frame=f)
 
 
-def build_finale_signal_glitch_veil(col_fx, cam_16, frame_end=270):
+def spawn_3d_creeping_corruption_tendrils(col_fx, frame_start=1, frame_end=165, seed=712):
     """
-    Damaged-camera contact-drop flickering (`有点闪`) throughout the 9s finale, escalating into erratic sputters
-    at `f=236..260` and culminating in a clean pitch-black signal flatline (`f=262..270`)!
+    Tier 2 Visual Fix (aligned with ref_06_s07_corruption_spread_ending.jpg!):
+    Build 16 actual 3D branching, dark-indigo bioluminescent corruption root veins visibly crawling
+    across the damp rock wall, ceiling arch, and muddy ground right inside the fallen hard hat's headlamp beam!
+    """
+    rng = random.Random(seed)
+    mat_vein = bpy.data.materials.new("S07_3D_CorruptionVein_Mat")
+    nt = mat_vein.node_tree
+    bsdf = su.find_node(nt, 'BSDF_PRINCIPLED')
+    if bsdf:
+        bsdf.inputs["Base Color"].default_value = (0.09, 0.02, 0.20, 1.0)
+        bsdf.inputs["Roughness"].default_value = 0.24
+        bsdf.inputs["Emission Color"].default_value = (0.58, 0.14, 1.0, 1.0)
+        bsdf.inputs["Emission Strength"].default_value = 2.8
+        for f in range(1, frame_end + 1, 6):
+            t = f / 30.0
+            em_v = (2.1 + 1.5 * (f / float(frame_end))) * (0.85 + 0.15 * math.sin(t * 3.1))
+            if f >= frame_end - 6:
+                em_v = 0.0
+            bsdf.inputs["Emission Strength"].default_value = em_v
+            bsdf.inputs["Emission Strength"].keyframe_insert(data_path="default_value", frame=f)
+
+    # Epicenter on the damp left/forward rock wall directly illuminated by the fallen helmet's headlamp beam!
+    # (Remember camera at (0.30, -13.10, 0.14) looks toward -Y down the tunnel; +X is LEFT rock wall, -X is RIGHT rock wall!)
+    origins = [
+        Vector(( 1.62, -15.6, 0.72)),
+        Vector(( 1.58, -16.8, 1.05)),
+        Vector(( 1.55, -14.8, 0.38)),
+        Vector((-1.55, -16.2, 0.88)),
+        Vector(( 0.85, -15.2, 0.06)),
+    ]
+
+    for idx in range(16):
+        orig = origins[idx % len(origins)]
+        is_floor = (idx % len(origins) == 4)
+        is_right = (idx % len(origins) == 3)
+        cd = bpy.data.curves.new(f"FX_S07_CorruptTendril_{idx:02d}_C", type='CURVE')
+        cd.dimensions = '3D'
+        cd.bevel_depth = rng.uniform(0.014, 0.028)
+        cd.bevel_resolution = 3
+        cd.resolution_u = 8
+
+        spl = cd.splines.new('POLY')
+        n_pts = 8
+        spl.points.add(n_pts - 1)
+        cur = orig.copy()
+        ang_y = rng.uniform(-1.0, 1.0)
+        ang_z = rng.uniform(-0.8, 1.1) if not is_floor else 0.0
+        for pi in range(n_pts):
+            spl.points[pi].co = (cur.x, cur.y, cur.z, 1.0)
+            spl.points[pi].radius = max(0.18, 1.15 - (pi / float(n_pts)) * 0.92)
+            step_len = rng.uniform(0.28, 0.48)
+            if is_floor:
+                cur = cur + Vector((rng.uniform(-0.32, 0.14), rng.uniform(-0.36, 0.18), 0.0))
+                cur.z = 0.03 + rng.uniform(0.0, 0.03)
+            else:
+                dy = (ang_y + rng.uniform(-0.45, 0.45)) * step_len
+                dz = (ang_z + rng.uniform(-0.40, 0.45)) * step_len
+                cur = cur + Vector((rng.uniform(-0.08, 0.06) * (-1 if not is_right else 1), dy, dz))
+                cur.z = max(0.06, min(2.45, cur.z))
+                cur.x = max(-1.72, min(1.72, cur.x))
+
+        # Animate curve bevel_factor_end growing organically across frames 1..155 so audience WATCHES corruption crawl!
+        f_grow0 = rng.randint(1, 28)
+        f_grow1 = rng.randint(105, frame_end - 8)
+        cd.bevel_factor_end = 0.08
+        cd.keyframe_insert(data_path="bevel_factor_end", frame=1)
+        cd.bevel_factor_end = 0.12
+        cd.keyframe_insert(data_path="bevel_factor_end", frame=f_grow0)
+        cd.bevel_factor_end = 1.0
+        cd.keyframe_insert(data_path="bevel_factor_end", frame=f_grow1)
+
+        obj = bpy.data.objects.new(f"FX_S07_CorruptTendril_{idx:02d}", cd)
+        obj.data.materials.append(mat_vein)
+        if hasattr(obj, "visible_shadow"):
+            obj.visible_shadow = False
+        col_fx.objects.link(obj)
+
+
+def build_finale_signal_glitch_veil(col_fx, cam_16, frame_end=165):
+    """
+    Damaged-camera contact-drop flickering (`有点闪`) tightened to 5.5s (165f) with ZERO dead pitch-black tail,
+    escalating into erratic sputters at `f=142..158` -> crisp black signal flatline (`f=159..165`)!
     """
     mat = bpy.data.materials.new("S07_SignalGlitchVeil_Mat")
     nt = mat.node_tree
@@ -189,39 +269,28 @@ def build_finale_signal_glitch_veil(col_fx, cam_16, frame_end=270):
     pl.data.materials.append(mat)
     su.link_exclusive(pl, col_fx)
     pl.parent = cam_16
-    # Place at `-0.06m` (right past `clip_start=0.04m`, strictly IN FRONT of nearby wooden rail sleepers!)
     pl.location = (0.0, 0.0, -0.06)
     if hasattr(pl, "visible_shadow"):
         pl.visible_shadow = False
 
-    # Deliberately sparse, punchy contact-flicker drops so the spreading corruption is crystal clear,
-    # then accelerating violent sputters (`f=236..261`) -> total flatline black (`f=262..270`)!
     dips = {
         1: 0.0,
-        24: 0.72, 25: 0.20, 26: 0.0,
-        58: 0.65, 59: 0.0,
-        96: 0.78, 97: 0.30, 98: 0.0,
-        134: 0.55, 135: 0.0,
-        172: 0.80, 173: 0.25, 174: 0.0,
-        214: 0.74, 215: 0.15, 216: 0.0,
-        # Final dying sputter before total signal loss!
-        238: 0.85, 239: 0.10, 240: 0.0,
-        245: 0.90, 246: 0.45, 247: 0.0,
-        251: 0.92, 252: 0.82, 253: 0.18, 254: 0.0,
-        257: 0.95, 258: 0.35, 259: 0.92, 260: 0.55,
+        24: 0.65, 25: 0.18, 26: 0.0,
+        62: 0.70, 63: 0.0,
+        104: 0.72, 105: 0.20, 106: 0.0,
+        142: 0.80, 143: 0.15, 144: 0.0,
+        149: 0.88, 150: 0.35, 151: 0.0,
+        154: 0.92, 155: 0.25, 156: 0.94, 157: 0.50,
     }
     for f in range(1, frame_end + 1):
-        if f >= 262:
-            val = 1.0
-        else:
-            val = dips.get(f, 0.0)
+        val = 1.0 if f >= 159 else dips.get(f, 0.0)
         mix.inputs["Fac"].default_value = val
         mix.inputs["Fac"].keyframe_insert(data_path="default_value", frame=f)
     return pl
 
 
 def main():
-    print("=== Building Shot 07: S07 摔地闪烁残镜 + 暗紫腐化蔓延至断讯 (Frames 1..270 / 9.0s @ 30fps) ===")
+    print("=== Building Shot 07 (Tier 2 Punchy 5.5s): S07 摔地闪烁残镜 + 活体暗紫腐化蔓延至断讯 (Frames 1..165 @ 30fps) ===")
     bpy.ops.wm.open_mainfile(filepath=S06_BLEND)
     scene = bpy.context.scene
 
@@ -229,14 +298,11 @@ def main():
     cam_16 = bpy.data.objects["MINECAM_07_16x9"]
     col_fx = su.ensure_col("06_Shot_FX_Props")
 
+    F_END = 165
     scene.frame_start = 1
-    scene.frame_end = 270
+    scene.frame_end = F_END
 
-    # 1. Animate Organic Dark-Purple Corruption Vein Spread SEAMLESSLY continuing from `S06 f=600` (`0.42` -> `1.65`)!
-    #    - `0.42` (`f=1`): EXACT S06 f=600 starting state (left rock wall veins!)
-    #    - `0.78` (`f=85`): Tendrils crawl over timber ceiling arch & down mud floor toward cracked yellow hard hat!
-    #    - `1.28` (`f=175`): Devours floor under hard hat & Shadow Scales, creeping onto opposite right rock wall!
-    #    - `1.68` (`f=260`): Entire mine tunnel engulfed in living dark-purple Terraria Corruption!
+    # 1. Vivid, Unmistakable Crawling Purple Corruption Veins (`0.38` -> `1.55`) across wet rock & mud floor!
     for mname in ("Mine_WetRock_Mat", "Mine_MudGravel_Mat"):
         mat_c = bpy.data.materials.get(mname)
         if not mat_c or not mat_c.node_tree:
@@ -247,129 +313,124 @@ def main():
         prog_n = nt.nodes.get("Corruption_Spread_Progress")
         if prog_n:
             for f, pv in [
-                (1,   0.42),
-                (25,  0.48),
-                (85,  0.76),
-                (145, 1.12),
-                (205, 1.44),
-                (255, 1.68),
-                (270, 1.72),
+                (1,   0.38),
+                (25,  0.58),
+                (65,  0.92),
+                (110, 1.28),
+                (152, 1.52),
+                (F_END, 1.55),
             ]:
                 prog_n.outputs[0].default_value = pv
                 prog_n.outputs[0].keyframe_insert(data_path="default_value", frame=f)
 
-        # Add slow organic breathing pulse on the glowing purple crack veins (`0.85 <-> 1.25`)!
-        for node in nt.nodes:
-            if node.type == 'MATH' and node.operation == 'MULTIPLY' and abs(node.inputs[1].default_value - 0.85) < 0.05:
-                for f in range(1, 271, 6):
-                    t = f / 30.0
-                    pulse = 0.85 + 0.35 * (0.5 + 0.5 * math.sin(t * 2.4))
-                    # Slightly fade out on final black flatline
-                    if f >= 262:
-                        pulse = 0.0
-                    node.inputs[1].default_value = pulse
-                    node.inputs[1].keyframe_insert(data_path="default_value", frame=f)
-                break
+        em_node = nt.nodes.get("Corruption_Vein_EmissionScale")
+        if em_node is None:
+            for node in nt.nodes:
+                if node.type == 'MATH' and node.operation == 'MULTIPLY' and abs(node.inputs[1].default_value - 0.75) < 0.25:
+                    em_node = node
+                    break
+        if em_node:
+            for f in range(1, F_END + 1, 5):
+                t = f / 30.0
+                pulse = (1.35 + 1.85 * (f / float(F_END))) * (0.86 + 0.14 * math.sin(t * 2.8))
+                if f >= 159:
+                    pulse = 0.0
+                em_node.inputs[1].default_value = pulse
+                em_node.inputs[1].keyframe_insert(data_path="default_value", frame=f)
 
-    # Subtle creeping purple ambient light rising as the entire tunnel shifts into Corruption biome (0W at f=1!)
+    # Clear localized violet glow near the creeping rock-wall corruption epicenter (readable on mobile like ref_06!)
     ld_amb = bpy.data.lights.new("S07_CorruptionAmbient", type='POINT')
-    ld_amb.color = (0.48, 0.12, 0.92)
-    ld_amb.shadow_soft_size = 1.8
+    ld_amb.color = (0.48, 0.12, 0.96)
+    ld_amb.shadow_soft_size = 1.1
     ld_amb.use_shadow = False
     lo_amb = bpy.data.objects.new("S07_CorruptionAmbient", ld_amb)
     col_fx.objects.link(lo_amb)
-    lo_amb.location = (0.2, -16.0, 1.25)
-    for f, en in [(1, 0.0), (60, 18.0), (150, 52.0), (235, 78.0), (262, 0.0)]:
+    lo_amb.location = (0.85, -15.6, 0.95)
+    for f, en in [(1, 14.0), (45, 34.0), (110, 58.0), (154, 68.0), (159, 0.0)]:
         ld_amb.energy = en
         ld_amb.keyframe_insert(data_path="energy", frame=f)
 
-    # Keep `Mine_DustHaze_Mat` subtle and eerie matching S06 end (`0.015`)
     dust_mat = bpy.data.materials.get("Mine_DustHaze_Mat")
     if dust_mat and dust_mat.node_tree:
         if dust_mat.node_tree.animation_data:
             dust_mat.node_tree.animation_data_clear()
         vol_n = su.find_node(dust_mat.node_tree, 'VOLUME_SCATTER')
         if vol_n:
-            vol_n.inputs["Density"].default_value = 0.016
+            vol_n.inputs["Density"].default_value = 0.018
 
-    # 2. Erratic Damaged-Headlamp Flickering on BOTH Fallen Camera Headlamp AND Cracked Hard Hat Headlamp!
+    # 2. Bright, legible flickering headlamps illuminating cracked helmet + wet mud + creeping corruption wall!
     cam_lamp = bpy.data.objects.get("Cam_Headlamp_Spot")
     hat_lamp = bpy.data.objects.get("FX_Fallen_HardHat_Headlamp_Spot")
     rng_fl = random.Random(777)
 
-    # Exact flicker frames synchronized with `FX_S07_SignalGlitchVeil` dips!
-    cam_dip_fs = {24, 58, 96, 134, 172, 214, 238, 245, 251, 252, 257, 259}
-    hat_dip_fs = {32, 74, 118, 162, 202, 234, 244, 248, 254, 258, 260}
+    cam_dip_fs = {24, 62, 104, 142, 149, 154, 156}
+    hat_dip_fs = {34, 78, 120, 146, 151, 155, 157}
 
-    for f in range(1, 271):
+    for f in range(1, F_END + 1):
         if cam_lamp and cam_lamp.type == 'LIGHT':
-            if f >= 261:
+            if f >= 158:
                 ce = 0.0
             elif f == 1:
-                ce = 250.0  # Exact smooth match to S06 f=600!
+                ce = 290.0
             elif f in cam_dip_fs:
-                ce = 22.0
+                ce = 38.0
             elif (f - 1) in cam_dip_fs:
-                ce = 340.0  # Brief voltage recovery spike!
+                ce = 390.0
             else:
-                ce = rng_fl.uniform(210.0, 290.0) * (1.0 - 0.30 * max(0.0, (f - 210) / 50.0))
+                ce = rng_fl.uniform(270.0, 340.0) * (1.0 - 0.22 * max(0.0, (f - 125) / 35.0))
             cam_lamp.data.energy = ce
             cam_lamp.data.keyframe_insert(data_path="energy", frame=f)
 
         if hat_lamp and hat_lamp.type == 'LIGHT':
-            if f >= 262:
+            if f >= 159:
                 he = 0.0
             elif f == 1:
-                he = 230.0  # Exact match to S06 f=600!
+                he = 340.0
             elif f in hat_dip_fs:
-                he = 18.0
+                he = 35.0
             elif (f - 1) in hat_dip_fs:
-                he = 290.0
+                he = 430.0
             else:
-                he = rng_fl.uniform(195.0, 255.0) * (1.0 - 0.35 * max(0.0, (f - 215) / 48.0))
+                he = rng_fl.uniform(320.0, 400.0) * (1.0 - 0.25 * max(0.0, (f - 125) / 35.0))
             hat_lamp.data.energy = he
             hat_lamp.data.keyframe_insert(data_path="energy", frame=f)
 
-    # Distant tunnel cage lamps also slowly flicker & die as Corruption consumes the mine!
-    su.animate_mine_lamp_flicker(frame_start=1, frame_end=260, drop_prob=0.38, min_mult=0.15, max_mult=1.05, seed=709)
+    su.animate_mine_lamp_flicker(frame_start=1, frame_end=158, drop_prob=0.35, min_mult=0.22, max_mult=1.10, seed=709)
 
-    # 3. Fallen Camera Rig: Rock-Steady Tilted Mud Pose (`f=1` exact S06 `f=600`) + Subtle Distant Rumble (`f=208..234`)!
+    # 3. Fallen Camera Rig + Subtle Distant Rumble (`f=115..140`)!
     rng_cam = random.Random(702)
-    for f in range(1, 271):
+    for f in range(1, F_END + 1):
         loc = end_cam_loc.copy()
         rot = end_cam_rot.copy()
-        # Subtle distant deep subterranean Boss rumble (`f=208..234`) reminding audience it's STILL down there!
-        if 208 <= f <= 234:
-            env = math.sin(((f - 208) / 26.0) * math.pi)
+        if 115 <= f <= 140:
+            env = math.sin(((f - 115) / 25.0) * math.pi)
             t = f / 30.0
             loc.x += math.sin(t * 78.0) * 0.0045 * env
             loc.z += math.cos(t * 86.0) * 0.0035 * env
             rot.x += math.radians(math.sin(t * 64.0) * 0.42 * env)
             rot.y += math.radians(math.cos(t * 72.0) * 0.55 * env)
         elif f in cam_dip_fs:
-            # Tiny electrical glitch twitch on signal stutter
             rot.y += math.radians(rng_cam.uniform(-0.35, 0.35))
         rig.location = loc
         rig.rotation_euler = rot
         rig.keyframe_insert(data_path="location", frame=f)
         rig.keyframe_insert(data_path="rotation_euler", frame=f)
 
-    # 4. Rising Drifting Corruption Spore Motes & Damaged-Camera Contact-Glitch Veil -> Final Black Flatline!
-    spawn_drifting_corruption_spores(col_fx, frame_start=1, frame_end=270, count=26, seed=707)
-    build_finale_signal_glitch_veil(col_fx, cam_16, frame_end=270)
+    # 4. Drifting Spore Motes & Crisp Glitch Flatline (built-in rock shader veins render photorealistically without flat 3D tubes!)
+    spawn_drifting_corruption_spores(col_fx, frame_start=1, frame_end=F_END, count=28, seed=707)
+    build_finale_signal_glitch_veil(col_fx, cam_16, frame_end=F_END)
 
     su.configure_shot_viewport(scene)
-    scene.frame_set(145)
+    scene.frame_set(110)
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
     print(f"[SAVED] {OUT_BLEND}")
 
-    # Quick verify clean pitch-black signal flatline at f=268!
-    check_fs = [268]
-    su.render_check_frames(scene, check_fs, prefix="s07_v2")
+    check_fs = [110, 162]
+    su.render_check_frames(scene, check_fs, prefix="s07_t2")
     scene.frame_set(1)
     su.configure_shot_viewport(scene)
     bpy.ops.wm.save_as_mainfile(filepath=OUT_BLEND)
-    print("=== Shot 07 (V2) Complete! ===")
+    print("=== Shot 07 (Tier 2 5.5s Vivid Corruption) Complete! ===")
 
 
 if __name__ == "__main__":

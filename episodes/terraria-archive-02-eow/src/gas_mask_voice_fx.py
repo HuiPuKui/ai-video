@@ -34,8 +34,22 @@ ROOT = Path(__file__).resolve().parent.parent
 DEMO_DIR = ROOT / "audio" / "mask_demos"
 
 
+def _resolve_ffmpeg() -> str:
+    exe = shutil.which("ffmpeg") or shutil.which("ffmpeg.exe")
+    if exe:
+        return exe
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return "ffmpeg"
+
+
+FFMPEG_BIN = _resolve_ffmpeg()
+
+
 def run_ffmpeg(args: list[str]) -> None:
-    cmd = ["ffmpeg", "-y", "-v", "error"] + args
+    cmd = [FFMPEG_BIN, "-y", "-v", "error"] + args
     subprocess.run(cmd, check=True)
 
 

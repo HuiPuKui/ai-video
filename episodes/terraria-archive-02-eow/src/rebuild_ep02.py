@@ -349,11 +349,16 @@ def main():
     if os.path.isfile(os.path.join(SRC_DIR, "pack_shared_textures_and_slim_blends.py")):
         run_blender_script(blender_bin, "pack_shared_textures_and_slim_blends.py")
 
+    # Assemble unified S01..S07 multi-scene + VSE master timeline blend (`EP02_master_all_shots.blend`)!
+    if not args.no_shots and os.path.isfile(os.path.join(SRC_DIR, "build_master_all_shots.py")):
+        run_blender_script(blender_bin, "build_master_all_shots.py")
+
     print("\n=== ALL EP02 BLEND FILES READY! ===")
     check_files = [
         os.path.join("assets", "miner", "laozhou_miner_rig.blend"),
         "master_mine_v1.blend",
         "eow_showcase.blend",
+        "EP02_master_all_shots.blend",
     ] + [out_rel for _, _, out_rel in SHOT_SCRIPTS]
     for fn in check_files:
         p = os.path.join(EP_DIR, fn)

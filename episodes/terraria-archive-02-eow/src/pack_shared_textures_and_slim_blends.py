@@ -60,6 +60,12 @@ def export_shared_textures_from_master():
         fname = safe_tex_filename(im.name)
         dst_abs = os.path.join(TEX_SHARED_DIR, fname)
 
+        # Avoid generational JPEG re-compression when master already points to an existing shared texture!
+        if (not im.packed_file) and im.filepath == f"//textures_shared/{fname}" and os.path.isfile(dst_abs) and os.path.getsize(dst_abs) > 100:
+            total_bytes += os.path.getsize(dst_abs)
+            exported_map[im.name] = fname
+            continue
+
         # Cap huge 4096x4096 Mixamo Gas_Mask PNGs to ultra-crisp 2048x2048 (4x fewer pixels, 20x smaller!)
         if im.size[0] > 2048 or im.size[1] > 2048:
             im.scale(min(2048, im.size[0]), min(2048, im.size[1]))
