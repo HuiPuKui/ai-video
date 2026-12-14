@@ -23,6 +23,7 @@
 | `characters/rig_creeper.py` | 苦力怕 3D 绑定模型（MC 题材专用）。 |
 | `characters/rig_naiwa.py` | 奶蛙配角 3D 绑定模型（来自 EP06）。 |
 | `characters/prop_eoc_v3.py` | **克苏鲁之眼 V8.2 全绑定生物模型**（一阶段双层眼球 + 二阶段单蒙皮内弯利齿巨口 + 小克眼仆从 + 28 根独立四节骨骼触须，来自 `terraria-archive-01-eoc`）。 |
+| `characters/prop_boc_v1.py` | **克苏鲁之脑 & 飞眼怪（小眼睛）V2.5 全绑定生物模型**（图灵迷宫脑回一阶段 + 裂脑骨肋/猩红之心/紫蓝上腔静脉/琥珀金瞳二阶段 + 20 只环绕飞眼怪 + 瞬移透明淡出节点，来自 `terraria-archive-03-boc`）。 |
 
 ### 3. 公共场景生成器（`scenes/`）
 | 文件 | 说明 |
@@ -43,6 +44,7 @@
 | `blends/asset_creeper_showcase.blend` | 0.16 MB | 苦力怕模型展示工程（来自 EP08）。 |
 | `blends/asset_mc_meadow_hero.blend` | 0.27 MB | MC 草地与树木基础场景工程（来自 EP08）。 |
 | `blends/asset_eoc_v4_showcase.blend` | 6.97 MB | 克苏鲁之眼（二阶段巨口 + 仆从 + 一阶段备选）带动画独立展示工程（来自 `terraria-archive-01-eoc`）。 |
+| `blends/asset_boc_v1_showcase.blend` | ~16 MB | 克苏鲁之脑一/二阶段 + 20 只环绕飞眼怪（含打包贴图、Zstd 压缩、双展示区动画）独立展示工程（来自 `terraria-archive-03-boc`）。 |
 
 ---
 
