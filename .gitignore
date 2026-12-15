@@ -30,3 +30,6 @@ episodes/*/assets/props/*
 episodes/*/assets/textures/*
 !episodes/*/assets/textures/ep03_ui/
 episodes/*/*_preview.blend
+
+# Large merged master blend (~96MB, close to GitHub 100MB limit; regenerate in 13s via rebuild_win.bat --master)
+episodes/terraria-archive-03-boc/EP03_master_all_shots.blend

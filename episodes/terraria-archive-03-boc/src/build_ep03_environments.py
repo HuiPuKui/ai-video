@@ -1294,13 +1294,8 @@ def build_scene_c_surface_headframe(skip_render=False):
     lcp.add_box(col_head, "MineMouth_ConcretePier_R", (1.25, 0.85, 4.40), loc=(0.0,  2.55, 2.15), mat=mat_curb, parent=mouth_root, bevel=0.04)
     lcp.add_box(col_head, "MineMouth_ConcreteLintel", (1.40, 6.20, 1.15), loc=(0.0,  0.00, 4.25), mat=mat_curb, parent=mouth_root, bevel=0.05)
     lcp.add_box(col_head, "MineMouth_SteelArchBeam",  (0.32, 4.70, 0.24), loc=(0.42, 0.00, 3.62), mat=mat_steel, parent=mouth_root, bevel=0.01)
-    # Weathered dark-iron mine-mouth entrance ribs tucked cleanly inside the left tunnel arch
-    mat_ribiron = make_industrial_steel_mat("EP03_MineRibIron_Mat", "#20262E", metallic=0.72, rough_bias=0.66)
-    for rx in (1.6, 3.2):
-        lcp.add_box(col_head, f"MineMouth_RibPostL_{rx:.1f}", (0.18, 0.18, 3.35), loc=(rx, -2.05, 1.65), mat=mat_ribiron, parent=mouth_root, bevel=0.01)
-        lcp.add_box(col_head, f"MineMouth_RibPostR_{rx:.1f}", (0.18, 0.18, 3.35), loc=(rx,  2.05, 1.65), mat=mat_ribiron, parent=mouth_root, bevel=0.01)
-        lcp.add_box(col_head, f"MineMouth_RibTop_{rx:.1f}",   (0.18, 4.15, 0.18), loc=(rx,  0.00, 3.35), mat=mat_ribiron, parent=mouth_root, bevel=0.01)
-    # Yellow/black entrance warning gate post & half-open steel barrier rail at mine mouth
+    # Keep the left tunnel ceiling 100% pure sculpted mine rock (matches Shot 1's organic cavern arch!)
+    # Only keep the entrance-mouth concrete portal piers & yellow safety barrier right at the cave mouth!
     lcp.add_cyl(col_head, "MineMouth_BarrierPost_L", 0.065, 1.18, 12, loc=(0.2, -1.85, 0.56), mat=mat_haz, parent=mouth_root)
     lcp.add_cyl(col_head, "MineMouth_BarrierPost_R", 0.065, 1.18, 12, loc=(0.2,  1.85, 0.56), mat=mat_haz, parent=mouth_root)
     lcp.add_box(col_head, "MineMouth_BarrierArm",    (0.07, 2.25, 0.10), loc=(0.2, -0.70, 0.88), rot=(math.radians(22), 0, 0), mat=mat_haz, parent=mouth_root, bevel=0.01)
@@ -1455,9 +1450,9 @@ def build_scene_c_surface_headframe(skip_render=False):
     #    - Cool stormy night-blue moonlight spilling IN through the left cave mouth (controlled so rock never blows out!)
     #    - Cold white industrial work floodlight mounted above the steel elevator portal!
     #    - Subtle cool cavern bounce so damp grey rock walls & stalactites read crisp on mobile!
-    lcp._add_area(col_lit, "Lit_NightRain_MoonKey",   (-13.0, -1.4, 3.3), (68, 0, -82), 1150.0, 4.6, (0.42, 0.66, 1.0))
-    lcp._add_area(col_lit, "Lit_Headframe_WorkFlood", ( 0.0, -2.05, 3.35), (20, 0,   0),  460.0, 1.5, (0.76, 0.88, 1.0))
-    lcp._add_area(col_lit, "Lit_MineMouth_RimSpill",  (-8.2, -2.2, 2.6),  (68, 0, -72),  260.0, 2.6, (0.48, 0.72, 1.0))
+    lcp._add_area(col_lit, "Lit_NightRain_MoonKey",   (-13.0, -1.4, 3.3), (68, 0, -82),  780.0, 4.6, (0.40, 0.64, 1.0))
+    lcp._add_area(col_lit, "Lit_Headframe_WorkFlood", ( 0.0, -2.05, 3.35), (20, 0,   0),  440.0, 1.5, (0.76, 0.88, 1.0))
+    lcp._add_area(col_lit, "Lit_MineMouth_RimSpill",  (-8.2, -2.2, 2.6),  (68, 0, -72),  180.0, 2.6, (0.46, 0.70, 1.0))
 
     ld_cav = bpy.data.lights.new("Lit_UpperCavern_Bounce", type='POINT')
     ld_cav.energy = 110.0; ld_cav.color = (0.54, 0.68, 0.90); ld_cav.shadow_soft_size = 1.6

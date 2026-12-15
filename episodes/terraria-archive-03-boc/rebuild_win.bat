@@ -97,16 +97,21 @@ if exist "%~dp0src\build_ep03_environments.py" (
 if not "!MODE!"=="ALL_SHOTS" goto :DONE
 
 :BUILD_SHOTS
-echo [S01-S05] 重建全部 5 个镜头粗剪工程 (shots\shot01..05_*.blend)...
+echo [S01-S05] 重建全部 5 个镜头工程 + 阻尼精修 + 5 轨音频注入...
 for %%S in (
     shot01_sprint_hearts_reveal_build.py
     shot02_p1_swarm_grenade_build.py
     shot03_p2_split_radar_build.py
     shot04_shaft_4brains_combat_build.py
     shot05_boundary_surface_ending_build.py
+    convert_shots_to_marker_cameras.py
+    polish_shot01_camera_damping.py
+    polish_shot02_camera_damping.py
+    polish_shot03_camera_damping.py
+    build_ep03_sfx.py
 ) do (
     if exist "%~dp0src\%%S" (
-        echo   - 正在生成 %%S ...
+        echo   - 正在执行 %%S ...
         "!BLENDER_EXE!" --background --python "%~dp0src\%%S"
         if !errorlevel! neq 0 goto :FAIL
     )

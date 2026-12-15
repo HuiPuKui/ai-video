@@ -57,7 +57,7 @@ SHOT_CUT_SPECS = {
     ],
     "shot05_boundary_surface_ending.blend": [
         ("CAM_S05a_Shaft_BoundaryExit",  "S05a 过界-38m四脑下沉",  1, 135),
-        ("CAM_S05b_Surface_Headframe",   "S05b 夜雨地面井架出井",  136, 190),
+        ("CAM_S05b_Surface_Headframe",   "S05b 上层矿洞入口出井",  136, 190),
         ("CAM_S05c_Cage_Exhausted",      "S05c 笼内老陈瘫坐喘息",  191, 240),
         ("CAM_S05d_Sleeve_Ichor",        "S05d 左袖撕裂渗孢液",    241, 288),
         ("CAM_S05e_Samples_And_Dossier", "S05e 样本染红+卷宗封存", 289, 450),

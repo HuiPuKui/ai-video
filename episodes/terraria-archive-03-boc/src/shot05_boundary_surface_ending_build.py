@@ -706,7 +706,7 @@ def build_shot05(render_preview=False, extra_kf_dir=None, only_kfs=False):
     # Balanced cool fill light inside cage doorway (illuminates slumped Lao Chen cleanly without clipping Tyvek!)
     ld_cage_fill = bpy.data.lights.new("S05_SurfaceCage_Fill", type="POINT")
     ld_cage_fill.color = (0.68, 0.82, 1.00)
-    ld_cage_fill.energy = 68.0
+    ld_cage_fill.energy = 46.0
     ld_cage_fill.shadow_soft_size = 0.75
     lo_cage_fill = bpy.data.objects.new("S05_SurfaceCage_Fill", ld_cage_fill)
     lo_cage_fill.location = (SX + 0.45, -0.85, 1.35)
@@ -764,7 +764,7 @@ def build_shot05(render_preview=False, extra_kf_dir=None, only_kfs=False):
 
     # Dim headlamp during exterior headframe, sleeve closeup & dossier card so lights stay moody and never clip!
     if lamp and lamp.type == "LIGHT":
-        for f, e in [(1, 320.0), (135, 320.0), (136, 0.0), (190, 0.0), (191, 95.0), (240, 95.0), (241, 45.0), (288, 45.0), (289, 140.0), (360, 140.0), (361, 0.0)]:
+        for f, e in [(1, 320.0), (135, 320.0), (136, 0.0), (190, 0.0), (191, 68.0), (240, 68.0), (241, 20.0), (288, 20.0), (289, 140.0), (360, 140.0), (361, 0.0)]:
             lamp.data.energy = e
             lamp.data.keyframe_insert(data_path="energy", frame=f)
 
