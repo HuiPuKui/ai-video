@@ -659,11 +659,11 @@ def build_industrial_elevator_cage(col, name="Industrial_Elevator_Cage", origin=
 # SCENE A: master_crimson_cavern_v1.blend
 # ---------------------------------------------------------------------------
 def build_scene_a_crimson_cavern(skip_render=False):
-    scene = lcp._init_clean_studio("#090305")
+    scene = lcp._init_clean_studio("#040102")
     nt_w = scene.world.node_tree
     bg = next(n for n in nt_w.nodes if n.type == 'BACKGROUND')
-    bg.inputs["Color"].default_value = lcp.hex_rgba("#120508")
-    bg.inputs["Strength"].default_value = 0.45
+    bg.inputs["Color"].default_value = lcp.hex_rgba("#060203")
+    bg.inputs["Strength"].default_value = 0.08
 
     col_geo = bpy.data.collections.new("01_Crimson_Cavern_Geo")
     col_story = bpy.data.collections.new("02_S01_3Hearts_And_LaoZhao_Props")
@@ -677,64 +677,113 @@ def build_scene_a_crimson_cavern(skip_render=False):
     mat_floor = make_wet_bloodmud_mat("EP03_CavernFloor_BloodMud_Mat")
     mat_steel = make_industrial_steel_mat("EP03_PortalSteel_Mat", "#4A525C", metallic=0.82, rough_bias=0.42)
 
-    # 1. Organic Sculpted Wet Obsidian-Crimson Tunnel (Y = -15.5..+5m) expanding into Vaulted Chamber (Y = +5..+21m)
+    # 1. Open-Ended Abyssal T-Shaped Wet Obsidian-Crimson Cavern:
+    #    - Bottom Stem Corridor extends endlessly back into pitch darkness (Y = +3.2 -> -35m)
+    #    - Left Wing extends endlessly left into pitch darkness (X = 0 -> -33m), with Industrial Elevator Bay carved off its North wall!
+    #    - Right Wing opens into a wider/taller vaulted Boss Crime Scene Chamber (X ≈ 4.5..12.0, H ≈ 8.2m),
+    #      then narrows back into a dark tunnel extending endlessly right into pitch darkness (X = +12 -> +33m)!
+    def sd_seg(px, py, ax, ay, bx, by):
+        pax, pay = px - ax, py - ay
+        bax, bay = bx - ax, by - ay
+        h = max(0.0, min(1.0, (pax * bax + pay * bay) / (bax * bax + bay * bay)))
+        return math.hypot(pax - bax * h, pay - bay * h)
+
+    def smin(a, b, k):
+        h = max(k - abs(a - b), 0.0) / k
+        return min(a, b) - h * h * k * 0.25
+
+    def eval_t_cavern(x, y):
+        # Subtle organic cave weave on bottom stem and far left/right dark tunnels
+        weave_stem = 0.20 * math.sin(y * 0.24) * max(0.0, min(1.0, (1.0 - y) / 4.0))
+        weave_far_r = 0.55 * math.sin((x - 12.0) * 0.16) * max(0.0, min(1.0, (x - 12.0) / 5.0))
+        weave_far_l = 0.50 * math.sin((-x - 10.0) * 0.15) * max(0.0, min(1.0, (-x - 10.0) / 5.0))
+
+        # 3 endless tunnel arms forming an open-ended T
+        d_stem = sd_seg(x - weave_stem, y, 0.0, -35.0, 0.0, 3.2) - 2.12
+        d_cross = sd_seg(x, y - weave_far_r - weave_far_l, -33.0, 3.2, 33.0, 3.2) - 2.16
+        # Left Wing North-Wall Elevator Station Bay ("副井马头门") at X = -7.6, Y = 3.2..7.6 (left drift continues past into darkness!)
+        d_elev_bay = sd_seg(x, y, -7.6, 3.2, -7.6, 7.6) - 2.22
+        # Wider & higher-vaulted Right Boss Crime Scene Chamber around (8.0, 3.4)
+        dx_c = (x - 8.0) / 4.05
+        dy_c = (y - 3.4) / 3.70
+        d_dome = (math.hypot(dx_c, dy_c) - 1.0) * 3.85
+
+        d_arms = smin(d_stem, d_cross, 0.80)
+        d_arms = smin(d_arms, d_elev_bay, 0.55)
+        d_t = smin(d_arms, d_dome, 1.15)
+
+        # Localized vaulted ceiling over the Boss Chamber (rises smoothly to ~8.2m at X=8, drops back to ~3.8m in far right dark tunnel!)
+        dome_w = math.exp(-((x - 8.0) / 4.2) ** 2) * math.exp(-((y - 3.4) / 4.6) ** 2)
+        elev_w = math.exp(-((x + 7.6) / 3.0) ** 2) * max(0.0, min(1.0, (y - 2.0) / 2.2))
+        h_ceil = 3.70 + 4.55 * dome_w + 0.55 * elev_w
+        r_eff = 2.15 + 1.65 * dome_w + 0.10 * elev_w
+        return d_t, h_ceil, r_eff
+
+    def eval_t_z(x, y):
+        d_t, h_ceil, r_eff = eval_t_cavern(x, y)
+        if d_t < 0.0:
+            u_in = min(1.0, max(0.0, -d_t / r_eff))
+            arch = math.sqrt(max(0.0, 1.0 - (1.0 - u_in) ** 2.15))
+            rib = 0.14 * math.sin(x * 1.85 + y * 1.65) + 0.10 * math.cos(x * 3.6 - y * 3.1)
+            crag = 0.08 * math.sin(x * 7.0 + y * 6.2) * math.cos(x * 2.4 - y * 2.2)
+            # Keep elevator shaft bay walls clean around steel portal & cage
+            cage_damp = 0.22 if (abs(x + 7.6) < 2.2 and y > 4.4) else 1.0
+            z = h_ceil * arch + (rib + crag) * (0.22 + 0.78 * arch) * cage_damp
+        else:
+            z = -0.26 - 0.16 * min(d_t, 1.5)
+        return d_t, z
+
+    # Non-uniform grid: crisp ~0.20m detail across hero T-junction + chamber + elevator bay,
+    # stretching smoothly into 33-35m pitch-black tunnel extensions on Left, Right & Bottom!
+    def make_axis_samples(segs):
+        vals = []
+        for idx_s, (a, b, n) in enumerate(segs):
+            start_i = 0 if idx_s == 0 else 1
+            for i in range(start_i, n + 1):
+                vals.append(a + (b - a) * (i / n))
+        return vals
+
+    xs = make_axis_samples([(-36.0, -13.0, 28), (-13.0, 15.0, 140), (15.0, 36.0, 28)])
+    ys = make_axis_samples([(-38.0, -14.0, 28), (-14.0, 10.4, 122)])
+    nx, ny = len(xs) - 1, len(ys) - 1
+
     bm = bmesh.new()
-    ny, nu = 76, 48
-    rings = []
-    for iy in range(ny + 1):
-        ty = iy / ny
-        y = -15.5 + ty * 36.5
-        expand = 1.0 / (1.0 + math.exp(-(y - 4.6) * 0.62))
-        end_close = max(0.08, 1.0 - max(0.0, (y - 17.5) / 3.6) ** 2.0)
-        rx_base = (2.25 + 4.45 * expand) * end_close
-        rz_base = (2.25 + 3.45 * expand) * end_close
-        z_center = 1.80 + 2.25 * expand
-        x_center = 0.48 * math.sin(y * 0.24) * (1.0 - expand * 0.72)
-
-        ring = []
-        for iu in range(nu):
-            ang = (iu / nu) * math.tau
-            ca, sa = math.cos(ang), math.sin(ang)
-            rib = 0.16 * math.sin(y * 2.05 + sa * 1.3) + 0.12 * math.cos(ang * 5.0 + y * 0.8)
-            crag = 0.10 * math.sin(ang * 9.0 - y * 1.5) * math.cos(y * 0.9)
-            r_mod = 1.0 + (rib + crag) * (0.12 if sa < -0.55 else 0.22)
-
-            x = x_center + ca * rx_base * r_mod
-            z = z_center + sa * rz_base * r_mod
-            if z < 0.02:
-                z = -0.06 + 0.05 * math.sin(x * 1.4 + y * 0.9)
-            if x > 3.0 and 7.8 < y < 12.6 and 0.0 < z < 4.2:
-                x = max(x, 6.2)
-            ring.append(bm.verts.new((x, y, z)))
-        rings.append(ring)
+    grid_v = [[None] * (nx + 1) for _ in range(ny + 1)]
+    grid_d = [[10.0] * (nx + 1) for _ in range(ny + 1)]
+    for iy, y in enumerate(ys):
+        for ix, x in enumerate(xs):
+            d_t, z = eval_t_z(x, y)
+            grid_d[iy][ix] = d_t
+            if d_t < 1.10:
+                grid_v[iy][ix] = bm.verts.new((x, y, z))
 
     for iy in range(ny):
-        for iu in range(nu):
-            iu2 = (iu + 1) % nu
-            bm.faces.new((rings[iy][iu], rings[iy + 1][iu], rings[iy + 1][iu2], rings[iy][iu2])).smooth = True
-    # Close far rear dome cap cleanly (zero dark pinhole at Y = +21m!)
-    cap_v = bm.verts.new((0.0, 21.15, 3.85))
-    last_ring = rings[-1]
-    for iu in range(nu):
-        iu2 = (iu + 1) % nu
-        bm.faces.new((last_ring[iu], cap_v, last_ring[iu2])).smooth = True
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    for f in bm.faces:
-        f.normal_flip()
+        for ix in range(nx):
+            d00, d10 = grid_d[iy][ix], grid_d[iy][ix + 1]
+            d11, d01 = grid_d[iy + 1][ix + 1], grid_d[iy + 1][ix]
+            if min(d00, d10, d11, d01) < 0.55:
+                v00 = grid_v[iy][ix]
+                v10 = grid_v[iy][ix + 1]
+                v11 = grid_v[iy + 1][ix + 1]
+                v01 = grid_v[iy + 1][ix]
+                if v00 and v10 and v11 and v01:
+                    # Winding (v00, v01, v11, v10) produces exact -Z inward-facing normals!
+                    bm.faces.new((v00, v01, v11, v10)).smooth = True
+
     me_cav = bpy.data.meshes.new("Crimson_Cavern_Shell_Mesh")
     bm.to_mesh(me_cav); bm.free()
     me_cav.materials.append(mat_wall)
     cav = bpy.data.objects.new("Crimson_Cavern_Shell", me_cav)
     col_geo.objects.link(cav)
 
-    # 2. Wet Blood-Mud Floor Plane (exact Z = 0.0 walking surface, real 2K brown_mud_rocks_01 PBR!)
+    # 2. Wet Blood-Mud Floor Plane spanning all 3 endless dark tunnel arms (X: -37..+37m, Y: -39..+11m)
     bm_f = bmesh.new()
-    bmesh.ops.create_grid(bm_f, x_segments=52, y_segments=76, size=1.0)
+    bmesh.ops.create_grid(bm_f, x_segments=96, y_segments=80, size=1.0)
     for v in bm_f.verts:
-        v.co.x *= 7.8
-        v.co.y = v.co.y * 19.0 + 2.5
-        edge = min(1.0, abs(v.co.x) / 5.5)
-        v.co.z = 0.025 * math.sin(v.co.x * 2.1 + v.co.y * 1.5) * (0.30 + 0.70 * edge)
+        v.co.x = v.co.x * 37.0
+        v.co.y = v.co.y * 25.0 - 14.0
+        elev_flat = 0.0 if (abs(v.co.x + 7.6) < 2.4 and v.co.y > 4.0) else 1.0
+        v.co.z = 0.022 * math.sin(v.co.x * 2.1 + v.co.y * 1.5) * elev_flat
     bmesh.ops.recalc_face_normals(bm_f, faces=bm_f.faces)
     me_fl = bpy.data.meshes.new("Cavern_BloodMud_Floor_Mesh")
     bm_f.to_mesh(me_fl); bm_f.free()
@@ -744,24 +793,33 @@ def build_scene_a_crimson_cavern(skip_render=False):
     fl = bpy.data.objects.new("Cavern_BloodMud_Floor", me_fl)
     col_geo.objects.link(fl)
 
-    # 3. Organic Sculpted Hanging Rock-Flesh Stalactites (hugging upper walls, NEVER blocking center corridor!)
+    # 3. Organic Sculpted Hanging Rock-Flesh Stalactites rooted cleanly along outer edges (clear Boss silhouette!)
     rng = random.Random(516)
-    for idx in range(24):
-        sy = rng.uniform(-12.0, 16.5)
-        expand = 1.0 / (1.0 + math.exp(-(sy - 4.6) * 0.62))
-        side = -1.0 if (idx % 2 == 0) else 1.0
-        # Keep away from center sightline in corridor!
-        sx = side * rng.uniform(1.05 + 1.2 * expand, 1.85 + 3.4 * expand)
-        sz_top = 3.55 + 3.45 * expand
-        h_st = rng.uniform(0.55, 1.45 + 0.8 * expand)
+    stalactite_coords = [
+        # Stem corridor left & right upper ribs
+        (-1.35, -10.2), (1.32, -8.8), (-1.42, -6.0), (1.38, -4.4), (-1.30, -1.6), (1.35, 0.2),
+        # T-junction north wall overhang
+        (-1.25, 4.45), (0.35, 4.55), (1.85, 4.45),
+        # Left elevator wing upper edges & extending into darkness
+        (-3.2, 1.95), (-4.4, 4.45), (-11.2, 2.05), (-12.5, 4.35),
+        # Right high-vaulted Boss chamber outer rim ONLY (keep center vault open for crisp Boss + 20 Eyes silhouette!)
+        (4.8, 1.25), (5.2, 5.25), (6.6, 0.55), (7.0, 6.15), (9.8, 0.85), (10.2, 5.95),
+        # Far-right dark tunnel throat framing the abyssal continuation!
+        (13.2, 2.05), (14.4, 4.35),
+    ]
+    for idx, (sx, sy) in enumerate(stalactite_coords):
+        d_t, sz_top = eval_t_z(sx, sy)
+        if d_t >= -0.25 or sz_top < 2.6:
+            continue
+        is_dome = (4.5 < sx < 11.5)
+        h_st = rng.uniform(0.50, 0.92) if not is_dome else rng.uniform(0.85, 1.65)
         bm_s = bmesh.new()
         bmesh.ops.create_icosphere(bm_s, subdivisions=2, radius=1.0)
         for v in bm_s.verts:
-            # Taper organically downward like a real wet limestone/flesh stalactite!
             t = (v.co.z + 1.0) * 0.5  # 0 at tip, 1 at ceiling root
-            rad = (0.03 + 0.22 * (t ** 1.45)) * (0.85 + 0.30 * math.sin(v.co.z * 7.0 + idx))
-            v.co.x = v.co.x * rad + 0.04 * math.sin(t * 5.0 + idx)
-            v.co.y = v.co.y * rad + 0.04 * math.cos(t * 4.5 + idx)
+            rad = (0.03 + 0.20 * (t ** 1.45)) * (0.85 + 0.30 * math.sin(v.co.z * 7.0 + idx))
+            v.co.x = v.co.x * rad + 0.035 * math.sin(t * 5.0 + idx)
+            v.co.y = v.co.y * rad + 0.035 * math.cos(t * 4.5 + idx)
             v.co.z = (t - 1.0) * h_st
         bmesh.ops.recalc_face_normals(bm_s, faces=bm_s.faces)
         me_s = bpy.data.meshes.new(f"Crimson_Stalactite_{idx:02d}_Mesh")
@@ -771,51 +829,61 @@ def build_scene_a_crimson_cavern(skip_render=False):
         me_s.materials.append(mat_rib)
         st = bpy.data.objects.new(f"Crimson_Stalactite_{idx:02d}", me_s)
         col_geo.objects.link(st)
-        st.location = (sx, sy, sz_top + 0.15)
+        st.location = (sx, sy, sz_top + 0.22)
 
-    # 4. S01 Environmental Storytelling: 2 Shattered Alcoves recessed deeper into fleshy rock wall + 22 dark obsidian-crimson shards
-    h1 = lcp.build_crimson_heart_shattered(col_story, "S01_Alcove01_ShatteredHeart", loc=(-2.22, -7.8, 1.38))
-    h1.rotation_euler = (0, 0, math.radians(-78))
-    h2 = lcp.build_crimson_heart_shattered(col_story, "S01_Alcove02_ShatteredHeart", loc=( 2.26, -2.2, 1.46))
-    h2.rotation_euler = (0, 0, math.radians(82))
+    # 4. S01 Environmental Storytelling along Stem -> Turning Right (+X):
+    #    Alcove 1 (left stem wall, faces +X) & Alcove 2 (right stem wall, faces -X) + dark obsidian-crimson floor shards
+    h1 = lcp.build_crimson_heart_shattered(col_story, "S01_Alcove01_ShatteredHeart", loc=(-1.98, -7.20, 1.38))
+    h1.rotation_euler = (0, 0, math.radians(82))
+    h2 = lcp.build_crimson_heart_shattered(col_story, "S01_Alcove02_ShatteredHeart", loc=( 1.98, -2.00, 1.42))
+    h2.rotation_euler = (0, 0, math.radians(-82))
 
-    for i in range(22):
-        py = -11.2 + i * 0.78 + rng.uniform(-0.25, 0.25)
-        px = rng.uniform(-1.35, 1.35)
-        sc = rng.uniform(0.55, 1.25)
+    for i in range(16):
+        py = -10.5 + i * 0.82 + rng.uniform(-0.22, 0.22)
+        px = rng.uniform(-1.18, 1.18)
+        sc = rng.uniform(0.55, 1.20)
         lcp.build_crimson_shard(col_story, f"S01_SprintShard_{i:02d}", seed=100 + i,
                                 loc=(px, py, 0.022 * sc),
                                 rot=(rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4), rng.uniform(0, 6)), scale=sc)
+    for i in range(8):
+        px = 0.8 + i * 0.72 + rng.uniform(-0.20, 0.20)
+        py = 3.2 + rng.uniform(-1.05, 1.05)
+        sc = rng.uniform(0.60, 1.25)
+        lcp.build_crimson_shard(col_story, f"S01_TurnShard_{i:02d}", seed=200 + i,
+                                loc=(px, py, 0.022 * sc),
+                                rot=(rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4), rng.uniform(0, 6)), scale=sc)
 
-    # 5. 3rd Freshly Ruptured Crimson Heart (recessed into left chamber alcove wall) + Lao Zhao's Crime Scene directly below it!
-    h3 = lcp.build_crimson_heart_shattered(col_story, "S01_Alcove03_FreshShatteredHeart", loc=(-2.48, 5.75, 1.30))
-    h3.rotation_euler = (math.radians(-6), 0, math.radians(-42))
+    # 5. Right Wing Boss Crime Scene Chamber:
+    #    3rd Freshly Ruptured Crimson Heart embedded in North Chamber wall (leaving far-right tunnel open into pitch black!)
+    h3 = lcp.build_crimson_heart_shattered(col_story, "S01_Alcove03_FreshShatteredHeart", loc=(8.65, 6.80, 1.52))
+    h3.rotation_euler = (math.radians(-6), 0, math.radians(-26))
     for i in range(9):
-        ang = rng.uniform(0, math.tau); r = rng.uniform(0.35, 1.40)
+        ang = rng.uniform(0, math.tau); r = rng.uniform(0.35, 1.55)
         lcp.build_crimson_shard(col_story, f"S01_Heart3_Shard_{i:02d}", seed=300 + i,
-                                loc=(-1.95 + math.cos(ang) * r, 5.15 + math.sin(ang) * r, 0.022),
-                                rot=(rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4), rng.uniform(0, 6)), scale=rng.uniform(0.60, 1.25))
+                                loc=(8.45 + math.cos(ang) * r, 3.85 + math.sin(ang) * r, 0.022),
+                                rot=(rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4), rng.uniform(0, 6)), scale=rng.uniform(0.62, 1.28))
 
+    # Fallen cracked yellow hard hat on blood-mud floor, live beam sweeping across The Undertaker, burnt dynamite & sledgehammer!
     lcp.build_cracked_yellow_hardhat(col_story, "S01_LaoZhao_FallenHardHat",
-                                     loc=(-1.15, 4.75, 0.14), rot=(math.radians(52), math.radians(-18), math.radians(24)), lamp_energy=240.0)
+                                     loc=(7.65, 3.25, 0.14), rot=(math.radians(52), math.radians(-18), math.radians(-58)), lamp_energy=260.0)
     lcp.build_sledgehammer(col_story, "S01_LaoZhao_Sledgehammer",
-                           loc=(-1.92, 4.58, 0.06), rot=(math.radians(86), math.radians(8), math.radians(-38)))
+                           loc=(8.35, 2.75, 0.06), rot=(math.radians(86), math.radians(8), math.radians(-22)))
     lcp.build_burnt_dynamite_stub(col_story, "S01_LaoZhao_BurntDynamite",
-                                  loc=(-1.55, 5.12, 0.03), rot=(math.radians(88), 0, math.radians(42)))
-    # Lay The Undertaker revolver flat on its side in the mud!
+                                  loc=(8.05, 3.82, 0.03), rot=(math.radians(88), 0, math.radians(34)))
     lcp.build_undertaker_revolver(col_story, "S01_TheUndertaker_Revolver",
-                                  loc=(-0.68, 5.15, 0.032), rot=(0.0, math.radians(90), math.radians(-32)))
+                                  loc=(7.22, 3.72, 0.032), rot=(0.0, math.radians(90), math.radians(-42)))
 
-    # 6. Right-Side Industrial Steel Elevator Landing (X = +4.55m, Y = +10.2m, gate OPEN welcoming refuge!)
-    lcp.add_box(col_cage, "ShaftPortal_ConcreteLeft",  (1.20, 0.55, 3.60), loc=(3.85,  8.55, 1.75), mat=mat_steel, bevel=0.02)
-    lcp.add_box(col_cage, "ShaftPortal_ConcreteRight", (1.20, 0.55, 3.60), loc=(3.85, 11.85, 1.75), mat=mat_steel, bevel=0.02)
-    lcp.add_box(col_cage, "ShaftPortal_Lintel",        (1.25, 3.85, 0.65), loc=(3.85, 10.20, 3.35), mat=mat_steel, bevel=0.02)
-    lcp.add_box(col_cage, "ShaftPortal_SteelApron",    (1.80, 3.40, 0.08), loc=(3.45, 10.20, -0.02), mat=mat_steel, bevel=0.01)
+    # 6. Left Wing North-Wall Industrial Steel Elevator Shaft Bay ("马头门" at X = -7.6m, Y = +6.35m, gate facing -Y into left drift!)
+    #    Main left tunnel continues cleanly past X = -7.6m all the way to X = -33m into pitch-black darkness!
+    lcp.add_box(col_cage, "ShaftPortal_ConcreteLeft",  (0.55, 1.20, 3.60), loc=(-9.25, 5.15, 1.75), mat=mat_steel, bevel=0.02)
+    lcp.add_box(col_cage, "ShaftPortal_ConcreteRight", (0.55, 1.20, 3.60), loc=(-5.95, 5.15, 1.75), mat=mat_steel, bevel=0.02)
+    lcp.add_box(col_cage, "ShaftPortal_Lintel",        (3.85, 1.25, 0.65), loc=(-7.60, 5.15, 3.35), mat=mat_steel, bevel=0.02)
+    lcp.add_box(col_cage, "ShaftPortal_SteelApron",    (3.40, 1.80, 0.08), loc=(-7.60, 4.75, -0.02), mat=mat_steel, bevel=0.01)
     build_industrial_elevator_cage(col_cage, "Cavern_SteelElevatorCage",
-                                   origin=(4.55, 10.20, 0.0), rot_z=math.radians(-90.0),
+                                   origin=(-7.60, 6.35, 0.0), rot_z=0.0,
                                    gate_open=0.85, with_sparks=False, with_radar_and_lever=True, animate_lamp=False)
 
-    # 7. Dramatic Horror Lighting (Warm bloody abyss vs Cool white industrial cage refuge!)
+    # 7. Dramatic Horror Lighting (Keep far Left/Right/Bottom extensions UNLIT so they vanish into true pitch-black!)
     def add_pt(name, loc, energy, col_rgb, radius=0.55):
         ld = bpy.data.lights.new(name, type='POINT')
         ld.energy = energy; ld.color = col_rgb; ld.shadow_soft_size = radius
@@ -823,19 +891,19 @@ def build_scene_a_crimson_cavern(skip_render=False):
         col_lit.objects.link(lo); lo.location = loc
         return lo
 
-    add_pt("Lit_Corridor_Entry",      ( 0.0, -9.5, 2.7),  95.0, (0.95, 0.24, 0.14), 0.85)
-    add_pt("Lit_Corridor_Mid",        ( 0.0, -3.5, 2.8), 115.0, (1.00, 0.22, 0.12), 0.90)
-    add_pt("Lit_CrimeScene_Key",      (-0.6,  3.2, 2.4), 175.0, (0.86, 0.90, 1.00), 0.70)
-    add_pt("Lit_Chamber_CrimsonDome", (-1.8, 13.8, 5.5), 580.0, (1.00, 0.16, 0.10), 1.65)
-    add_pt("Lit_Chamber_DeepAbyss",   (-2.8, 16.5, 2.2), 300.0, (0.95, 0.12, 0.14), 1.25)
-    add_pt("Lit_ElevatorRefuge_Spill",( 2.4, 10.2, 2.4), 320.0, (0.76, 0.92, 1.00), 0.85)
+    add_pt("Lit_Corridor_Entry",       ( 0.0, -9.5, 2.7),  95.0, (0.95, 0.24, 0.14), 0.85)
+    add_pt("Lit_Corridor_Mid",         ( 0.0, -3.0, 2.7), 110.0, (1.00, 0.22, 0.12), 0.90)
+    add_pt("Lit_TJunction_RightSpill", ( 1.4,  3.2, 2.8), 115.0, (1.00, 0.24, 0.12), 0.85)
+    add_pt("Lit_CrimeScene_Key",       ( 6.5,  3.3, 2.6), 165.0, (0.86, 0.90, 1.00), 0.70)
+    add_pt("Lit_Chamber_CrimsonDome",  ( 8.2,  3.8, 6.5), 520.0, (1.00, 0.16, 0.10), 1.65)
+    add_pt("Lit_ElevatorRefuge_Spill", (-7.6,  3.6, 2.6), 340.0, (0.76, 0.92, 1.00), 0.85)
 
-    # 8. 4 Preset Inspection Cameras
+    # 8. 4 Preset Inspection Cameras (Stem, Right Boss Chamber + Dark Tunnel, Left Wing + Elevator Bay + Dark Tunnel, Looking Back Down Stem)
     cams = [
-        lcp._add_cam(col_lit, "Cam_01_S01_SprintCorridor",         ( 0.10, -10.4, 1.55), (-0.15,  4.2, 1.15), lens=26.0),
-        lcp._add_cam(col_lit, "Cam_02_S01_EmptyHeadlamp_3rdHeart", (-0.15,   2.5, 1.10), (-1.55,  5.2, 0.52), lens=36.0),
-        lcp._add_cam(col_lit, "Cam_03_S02_MainChamber_CageEntrance",(-1.25,  4.4, 1.72), ( 2.20, 11.0, 1.68), lens=24.0),
-        lcp._add_cam(col_lit, "Cam_04_Cavern_Overview",            (-3.20,  1.8, 3.60), ( 0.85, 10.5, 1.40), lens=22.0),
+        lcp._add_cam(col_lit, "Cam_01_S01_StemSprint",             ( 0.10, -10.4, 1.55), ( 0.05,  4.2, 1.35), lens=26.0),
+        lcp._add_cam(col_lit, "Cam_02_S01_RightCrimeScene",        ( 4.10,   2.4, 1.48), ( 9.20,  4.1, 0.95), lens=26.0),
+        lcp._add_cam(col_lit, "Cam_03_S02_LeftElevatorWing",       ( 0.50,   2.8, 1.68), (-9.20,  3.8, 1.42), lens=24.0),
+        lcp._add_cam(col_lit, "Cam_04_Stem_LookingBackDark",       ( 0.00,  -4.0, 1.65), ( 0.00,-24.0, 1.30), lens=24.0),
     ]
     scene.camera = cams[2]
     lcp._configure_ui(scene)

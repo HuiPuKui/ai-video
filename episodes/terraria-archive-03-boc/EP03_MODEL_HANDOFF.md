@@ -57,22 +57,39 @@
 
 ---
 
-## 四、Windows 一键重跑脚本
+## 四、5 个粗剪镜头工程清单（Windows 直接双击精修，总计 `1,941` 帧 / `64.7s @ 30fps`）
 
-在仓库根目录或 `episodes/terraria-archive-03-boc/` 下均可运行：
+> 所有 5 个镜头工程均已完成 `pack_all()` 打包（`unpacked=0`、`broken_tex=0`、无外部库链接），Windows 端 `git pull` 后直接用 Blender 5.0+ 打开即可精修灯光、运镜、材质与渲染，零粉图、零路径报错。
+
+| 镜号 | 工程文件（`shots/`） | 帧数 / 时长 | 核心内容与接手精修要点 |
+| :--- | :--- | :---: | :--- |
+| **S01** | `shots/shot01_sprint_hearts_reveal.blend` | `1..186`<br>(`6.2s`) | 开放式 T 字猩红矿道底端直接开跑（真跑步抖动 + 左三分位 `异常封控` 老陈 + 左下朝内生物扫描仪）→ 右转案发腔室急刹盯破头盔 → `0.3s` 猛抬头见 20 飞眼与 P1 克脑 → `1.07s` 防跳出潜水员戴夫黄定格卡（`audio/sfx_dave_yellow_card.wav`）→ 破冰扑脸。 |
+| **S02** | `shots/shot02_p1_swarm_grenade.blend` | `1..375`<br>(`12.5s`) | 低头一把抄起老赵旁边的暗红左轮 `The Undertaker` 抬头 5 连射点爆 5 只飞眼 → 沿 T 字横道左撤进北壁“马头门”铁笼 → 门口第 6 枪 + 老陈左肩划破 + `0.8s` 黑暗暗角 → 老陈扔第 1 枚手榴弹清光剩余飞眼爆出 3 块组织样本 → P1 克脑凝实交棒 S03。 |
+| **S03** | `shots/shot03_p2_split_radar.blend` | `1..285`<br>(`9.5s`) | 实拍骨骼裂脑（`Lobe_L/R` 撕开露 10 根弯曲骨肋 + 跳动猩红心脏 + 锁定 POV 的琥珀独眼）→ 老陈 0.2s 极限摔铁栅门 + 猛拍急升闸火星四溅 → 推镜锁焦笼壁 1998 复古生物雷达屏 **`[!] TARGET LOST / 信号清零`**。 |
+| **S04** | `shots/shot04_shaft_4brains_combat.blend` | `1..645`<br>(`21.5s`) | 竖井急升 4 组强反差切镜：四脑（1 真 + 3 假）穿墙现形 → 老陈恐慌双管信号枪第 1 枪穿虚影、第 2 枪引燃真身 `On Fire!` → 探出笼沿垂直俯拍砸最后 1 枚手榴弹轰飞真身 `-7.5m`（唯一吃击退 Boss）→ 燃烧真脑反扑 + 3 幻影急速凝实（`alpha 0.38→0.90`）。 |
+| **S05** | `shots/shot05_boundary_surface_ending.blend` | `1..450`<br>(`15.0s`) | `-38m` 灰岩分界切换（`Shaft_Concrete_Blend 0→1`）四脑骤停抬头死盯 1 秒后沉入深渊脱战 → `X=+60m` 夜雨黑钢井架出井（旋转红警灯 + 雨丝）→ 瘫坐老陈破袖渗琥珀孢液 → 3 块组织样本把湿水泥染红蔓延（`Crimson_Spread_Factor 0.02→1`）+ HUD 警报 `地表异常源：0→1（正在蔓延）` → `3.0s` 卷宗封存黑卡。 |
+
+---
+
+## 五、Windows 一键重跑脚本
+
+在 `episodes/terraria-archive-03-boc/` 下双击或在终端运行（`assets/props/boss_card/`、`assets/textures/ep03_ui/` 与 `audio/` 均已随仓提交）：
 
 ```bat
 :: 仅重跑 Boss + 飞眼（自动同步至 shared-models）
 rebuild_win.bat --boss
 
-:: 仅重跑老陈角色 + 核心道具 + 9套动作
+:: 仅重跑老陈角色 + 核心道具 + 17段动作
 rebuild_win.bat --char
 
-:: 仅重跑 3 大主环境场景
+:: 仅重跑 3 大主环境场景（含开放式 T 字溶洞）
 rebuild_win.bat --env
 
-:: 全部重建
-rebuild_win.bat --all
+:: 仅重新生成全部 5 个镜头粗剪工程 (shots\shot01..05_*.blend)
+rebuild_win.bat --shots
+
+:: 全部模型 + 全部 5 镜重建
+rebuild_win.bat --all-shots
 ```
 
-> 预渲染质检图存放在 `episodes/terraria-archive-03-boc/previews/`（包含 `boc_view_01..07`、`laochen_view_01..04`、`props_view_01..04`、`action_01..09`、`envA_01..03`、`envB_01..04`、`envC_01..03`）。
+> 预渲染质检图存放在本地 `episodes/terraria-archive-03-boc/previews/`（已按 `.gitignore` 忽略不进 Git，保持仓库轻量）。

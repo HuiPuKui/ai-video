@@ -38,25 +38,31 @@ echo [检测到 Blender] !BLENDER_EXE!
 echo.
 
 REM 用法：
-REM   rebuild_win.bat              -> 重建全部 EP03 资产 (不渲染预览图，最快)
-REM   rebuild_win.bat --render     -> 重建全部并渲染预览图
+REM   rebuild_win.bat              -> 重建全部 EP03 模型资产 (不渲染预览图，最快)
+REM   rebuild_win.bat --render     -> 重建全部模型资产并渲染预览图
 REM   rebuild_win.bat --boss       -> 仅重建 Boss + 小眼睛
 REM   rebuild_win.bat --char       -> 仅重建老陈人物 + 道具 + 9套动作
 REM   rebuild_win.bat --env        -> 仅重建三大环境场景
+REM   rebuild_win.bat --shots      -> 仅重建全部 5 个镜头粗剪工程 (shots\shot01..05_*.blend)
+REM   rebuild_win.bat --all-shots  -> 重建全部模型 + 全部 5 个镜头工程
 set "EXTRA_ARGS=--no-render"
 set "MODE=ALL"
 for %%A in (%*) do (
-    if "%%~A"=="--render" set "EXTRA_ARGS="
-    if "%%~A"=="--gifs"   set "EXTRA_ARGS=--gifs"
-    if "%%~A"=="--boss"   set "MODE=BOSS"
-    if "%%~A"=="--char"   set "MODE=CHAR"
-    if "%%~A"=="--env"    set "MODE=ENV"
+    if "%%~A"=="--render"    set "EXTRA_ARGS="
+    if "%%~A"=="--gifs"      set "EXTRA_ARGS=--gifs"
+    if "%%~A"=="--boss"      set "MODE=BOSS"
+    if "%%~A"=="--char"      set "MODE=CHAR"
+    if "%%~A"=="--env"       set "MODE=ENV"
+    if "%%~A"=="--shots"     set "MODE=SHOTS"
+    if "%%~A"=="--all-shots" set "MODE=ALL_SHOTS"
 )
 
-if "!MODE!"=="ALL"  goto :BUILD_BOSS
-if "!MODE!"=="BOSS" goto :BUILD_BOSS
-if "!MODE!"=="CHAR" goto :BUILD_CHAR
-if "!MODE!"=="ENV"  goto :BUILD_ENV
+if "!MODE!"=="ALL"       goto :BUILD_BOSS
+if "!MODE!"=="ALL_SHOTS" goto :BUILD_BOSS
+if "!MODE!"=="BOSS"      goto :BUILD_BOSS
+if "!MODE!"=="CHAR"      goto :BUILD_CHAR
+if "!MODE!"=="ENV"       goto :BUILD_ENV
+if "!MODE!"=="SHOTS"     goto :BUILD_SHOTS
 
 :BUILD_BOSS
 echo [1/4] 重建 Boss (克苏鲁之脑 P1/P2/Ghost) 与 小眼睛 (Creeper)...
@@ -85,10 +91,27 @@ if exist "%~dp0src\build_ep03_environments.py" (
     "!BLENDER_EXE!" --background --python "%~dp0src\build_ep03_environments.py" -- %EXTRA_ARGS%
     if !errorlevel! neq 0 goto :FAIL
 )
+if not "!MODE!"=="ALL_SHOTS" goto :DONE
+
+:BUILD_SHOTS
+echo [S01-S05] 重建全部 5 个镜头粗剪工程 (shots\shot01..05_*.blend)...
+for %%S in (
+    shot01_sprint_hearts_reveal_build.py
+    shot02_p1_swarm_grenade_build.py
+    shot03_p2_split_radar_build.py
+    shot04_shaft_4brains_combat_build.py
+    shot05_boundary_surface_ending_build.py
+) do (
+    if exist "%~dp0src\%%S" (
+        echo   - 正在生成 %%S ...
+        "!BLENDER_EXE!" --background --python "%~dp0src\%%S"
+        if !errorlevel! neq 0 goto :FAIL
+    )
+)
 
 :DONE
 echo.
-echo [完成] EP03 全套打包压缩 .blend 资产已就绪，双击即可直接在 Blender 预览！
+echo [完成] EP03 全套打包压缩 .blend 资产与 5 镜工程已就绪，双击即可直接在 Blender 精修！
 pause
 exit /b 0
 

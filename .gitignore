@@ -26,4 +26,7 @@ episodes/*/assets/*
 episodes/*/assets/props/*
 !episodes/*/assets/props/terminal/
 !episodes/*/assets/props/boss_card/
+!episodes/*/assets/textures/
+episodes/*/assets/textures/*
+!episodes/*/assets/textures/ep03_ui/
 episodes/*/*_preview.blend
