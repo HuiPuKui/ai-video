@@ -72,6 +72,7 @@ REQUIRED_MIXAMO_ANIMS = [
     "Toss_Grenade.fbx",
     "Kneeling_Down.fbx",
     "Kneeling_Idle.fbx",
+    "Sitting_Dazed.fbx",
 ]
 
 
@@ -976,7 +977,7 @@ def main():
         ("EP03_08a_S04_Panic_Double_Flare",   "Gunplay_2.fbx",             "in_place",     1, 1,  None, "flare",   "08a | S04 Panic Double Flare Shots"),
         ("EP03_08b_S04_Drop_Last_Grenade",    "Toss_Grenade.fbx",          "in_place",     1, 1,  110,  "grenade", "08b | S04 Drop Last Grenade"),
         ("EP03_09a_S05_Kneel_Exhausted",      "Kneeling_Down.fbx",         "in_place",     1, 1,  None, "none",    "09a | S05 Collapse To Knees"),
-        ("EP03_09b_S05_Exhausted_Breathing",  "Kneeling_Idle.fbx",         "in_place",     1, 1,  115,  "none",    "09b | S05 Exhausted Breathing"),
+        ("EP03_09b_S05_Exhausted_Breathing",  "Sitting_Dazed.fbx",         "in_place",     1, 1,  None, "none",    "09b | S05 Slumped Exhausted Breathing"),
     ]
 
     imported = []

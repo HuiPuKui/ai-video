@@ -1061,33 +1061,273 @@ def build_scene_b_elevator_shaft(skip_render=False):
         bpy.ops.wm.save_as_mainfile(filepath=OUT_SHAFT, compress=True)
 
 
+def make_clean_minerock_mat(name="EP03_UpperMineRock_Mat", scale=0.22, wet=True):
+    """Photoreal clean damp grey-slate upper-level mine rock (real 2K rock_face_03 PBR, ZERO crimson veins!)."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree; nt.nodes.clear()
+
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Specular IOR Level"].default_value = 0.56 if wet else 0.40
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = 0.24 if wet else 0.05
+        bsdf.inputs["Coat Roughness"].default_value = 0.28
+
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (scale, scale, scale)
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+
+    diff_img = _load_img("rock_face_03_Diffuse.jpg", "rock_face_03_Diffuse.jpg", "sRGB")
+    rough_img = _load_img("rock_face_03_Rough.jpg", "rock_face_03_Rough.jpg", "Non-Color")
+    nor_img = _load_img("rock_face_03_nor_gl.jpg", "rock_face_03_nor_gl.jpg", "Non-Color")
+
+    nz = nt.nodes.new("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value = 2.0
+    nz.inputs["Detail"].default_value = 6.0
+    nz.inputs["Roughness"].default_value = 0.65
+    nt.links.new(mp.outputs["Vector"], nz.inputs["Vector"])
+
+    cr_col = nt.nodes.new("ShaderNodeValToRGB")
+    cr_col.color_ramp.elements[0].position = 0.25
+    cr_col.color_ramp.elements[0].color = lcp.hex_rgba("#1C222A")
+    cr_col.color_ramp.elements[1].position = 0.78
+    cr_col.color_ramp.elements[1].color = lcp.hex_rgba("#4A535E")
+    nt.links.new(nz.outputs["Fac"], cr_col.inputs["Fac"])
+
+    if diff_img:
+        t_d = nt.nodes.new("ShaderNodeTexImage")
+        t_d.image = diff_img; t_d.projection = 'BOX'; t_d.projection_blend = 0.35
+        nt.links.new(mp.outputs["Vector"], t_d.inputs["Vector"])
+        m_mul = nt.nodes.new("ShaderNodeMix")
+        m_mul.data_type = 'RGBA'; m_mul.blend_type = 'MULTIPLY'; m_mul.inputs["Factor"].default_value = 0.88
+        nt.links.new(cr_col.outputs["Color"], m_mul.inputs["A"])
+        nt.links.new(t_d.outputs["Color"], m_mul.inputs["B"])
+        nt.links.new(m_mul.outputs["Result"], bsdf.inputs["Base Color"])
+    else:
+        nt.links.new(cr_col.outputs["Color"], bsdf.inputs["Base Color"])
+
+    r_map = nt.nodes.new("ShaderNodeMapRange")
+    r_map.inputs["To Min"].default_value = 0.26 if wet else 0.62
+    r_map.inputs["To Max"].default_value = 0.68 if wet else 0.90
+    if rough_img:
+        t_r = nt.nodes.new("ShaderNodeTexImage")
+        t_r.image = rough_img; t_r.projection = 'BOX'; t_r.projection_blend = 0.35
+        nt.links.new(mp.outputs["Vector"], t_r.inputs["Vector"])
+        nt.links.new(t_r.outputs["Color"], r_map.inputs["Value"])
+    else:
+        nt.links.new(nz.outputs["Fac"], r_map.inputs["Value"])
+    nt.links.new(r_map.outputs["Result"], bsdf.inputs["Roughness"])
+
+    if nor_img:
+        t_n = nt.nodes.new("ShaderNodeTexImage")
+        t_n.image = nor_img; t_n.projection = 'BOX'; t_n.projection_blend = 0.35
+        nt.links.new(mp.outputs["Vector"], t_n.inputs["Vector"])
+        nmap = nt.nodes.new("ShaderNodeNormalMap"); nmap.inputs["Strength"].default_value = 1.10
+        nt.links.new(t_n.outputs["Color"], nmap.inputs["Color"])
+        nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return mat
+
+
 # ---------------------------------------------------------------------------
-# SCENE C: master_surface_headframe_v1.blend
+# SCENE C: master_surface_headframe_v1.blend (Upper-Level Mine Entrance Cavern)
 # ---------------------------------------------------------------------------
 def build_scene_c_surface_headframe(skip_render=False):
-    scene = lcp._init_clean_studio("#090E16")
+    scene = lcp._init_clean_studio("#070B12")
     nt_w = scene.world.node_tree
     bg = next(n for n in nt_w.nodes if n.type == 'BACKGROUND')
-    bg.inputs["Color"].default_value = lcp.hex_rgba("#121D2D")
-    bg.inputs["Strength"].default_value = 0.72
+    bg.inputs["Color"].default_value = lcp.hex_rgba("#101B2C")
+    bg.inputs["Strength"].default_value = 0.58
 
     col_ground = bpy.data.collections.new("01_WetConcrete_CrimsonInfection")
-    col_head = bpy.data.collections.new("02_BlackSteel_Headframe_And_Cage")
+    col_head = bpy.data.collections.new("02_UpperMine_Cavern_And_Cage")
     col_twist = bpy.data.collections.new("03_S05_3TissueSamples_Rain")
     col_lit = bpy.data.collections.new("04_NightRain_Lighting_Cameras")
     for c in (col_ground, col_head, col_twist, col_lit):
         scene.collection.children.link(c)
 
-    mat_steel = make_industrial_steel_mat("EP03_HeadframeBlackSteel_Mat", "#38404B", metallic=0.86, rough_bias=0.36)
+    mat_rock = make_clean_minerock_mat("EP03_UpperMineRock_Mat", scale=0.22, wet=True)
+    mat_rock_rib = make_clean_minerock_mat("EP03_UpperMineRib_Mat", scale=0.30, wet=True)
+    mat_steel = make_industrial_steel_mat("EP03_HeadframeBlackSteel_Mat", "#3E4752", metallic=0.84, rough_bias=0.38)
     mat_darkiron = make_industrial_steel_mat("EP03_SheaveIron_Mat", "#282F38", metallic=0.88, rough_bias=0.40)
+    mat_curb = make_industrial_steel_mat("EP03_ConcreteCurb_Mat", "#49525E", metallic=0.06, rough_bias=0.52)
+    mat_haz = lcp.make_pbr_mat("EP03_UpperHazardYellow_Mat", "#C88E1A", roughness=0.48, bump_scale=36, bump_strength=0.14)
     mat_concrete_inf, val_spread = make_surface_crimson_spread_mat("EP03_SurfaceConcrete_Infect_Mat", center=(0.18, -1.52, -0.055))
     mat_beacon_red = lcp.make_pbr_mat("EP03_BeaconRedGlass_Mat", "#FF1E14", roughness=0.12, emission_hex="#FF1C10", emission_strength=38.0)
+    mat_workbulb = lcp.make_pbr_mat("EP03_UpperWorkLamp_Mat", "#E8F4FF", roughness=0.10, emission_hex="#D8EEFF", emission_strength=24.0)
 
-    # 1. Rain-Slicked Concrete Collar Apron cleanly at Z = -0.055 (zero Z-fighting with cage floor deck at Z=0!)
+    # 1. Carved Upper-Level Clean Grey-Slate Mine Entrance Cavern (same SDF architecture as Shot 1 Scene A!)
+    #    - North-Wall Elevator Shaft Bay ("上层副井马头门") around (0, 0) recessed cleanly into rock wall
+    #    - Main Sheltered Vaulted Landing Chamber around (0, -4.4) with enclosed overhead rock ceiling (H ~ 5.0m)
+    #    - Left Entrance Tunnel curving to X = -10.8, Y = -1.2 opening into the arched Mine Entrance Mouth (矿洞入口)
+    #    - Right & South Upper Mine Drifts extending cleanly into deep darkness behind camera
+    def sd_seg(px, py, ax, ay, bx, by):
+        pax, pay = px - ax, py - ay
+        bax, bay = bx - ax, by - ay
+        h = max(0.0, min(1.0, (pax * bax + pay * bay) / (bax * bax + bay * bay)))
+        return math.hypot(pax - bax * h, pay - bay * h)
+
+    def smin(a, b, k):
+        h = max(k - abs(a - b), 0.0) / k
+        return min(a, b) - h * h * k * 0.25
+
+    def eval_upper_cavern(x, y):
+        # Elevator shaft alcove recessed into north rock wall (X=0, Y=-2.5..+2.0)
+        d_elev = sd_seg(x, y, 0.0, -2.8, 0.0, 2.0) - 2.28
+        # Main landing chamber in front of elevator bay (wide enough for camera + clear rock walls)
+        dx_c = (x - 0.6) / 4.85
+        dy_c = (y + 4.4) / 3.55
+        d_chamber = (math.hypot(dx_c, dy_c) - 1.0) * 4.10
+        # Left mine entrance tunnel opening out to the stormy night mine mouth at X = -10.8, Y = -1.2!
+        d_mouth = sd_seg(x, y, -1.8, -3.6, -13.5, -1.0) - 2.65
+        # Right upper drift continuing into pitch-black mine depth
+        d_right = sd_seg(x, y, 3.2, -4.2, 22.0, -3.8) - 2.35
+        # South camera backing alcove so S05b-1 camera at (+3.4, -6.5) sits deep inside enclosed mine rock!
+        d_south = sd_seg(x, y, 2.2, -4.5, 4.2, -16.0) - 2.85
+
+        d = smin(d_chamber, d_elev, 0.65)
+        d = smin(d, d_mouth, 0.85)
+        d = smin(d, d_right, 0.85)
+        d = smin(d, d_south, 0.90)
+
+        # Vaulted ceiling height: ~5.1m in main landing & shaft throat, ~4.0m at arched cave mouth, ~3.9m in right drift
+        chamber_w = math.exp(-((x - 0.5) / 4.6) ** 2) * math.exp(-((y + 4.0) / 4.2) ** 2)
+        elev_w = math.exp(-(x / 2.6) ** 2) * max(0.0, min(1.0, (y + 1.8) / 2.2))
+        mouth_w = math.exp(-((x + 10.2) / 3.2) ** 2)
+        h_ceil = 3.85 + 1.25 * chamber_w + 1.35 * elev_w + 0.35 * mouth_w
+        r_eff = 2.45 + 1.45 * chamber_w + 0.15 * elev_w
+        return d, h_ceil, r_eff
+
+    def eval_upper_z(x, y):
+        d, h_ceil, r_eff = eval_upper_cavern(x, y)
+        if d < 0.0:
+            u_in = min(1.0, max(0.0, -d / r_eff))
+            arch = math.sqrt(max(0.0, 1.0 - (1.0 - u_in) ** 2.10))
+            rib = 0.15 * math.sin(x * 1.75 + y * 1.55) + 0.11 * math.cos(x * 3.4 - y * 2.9)
+            crag = 0.08 * math.sin(x * 6.5 + y * 5.8) * math.cos(x * 2.2 - y * 2.1)
+            cage_damp = 0.18 if (abs(x) < 2.25 and y > -1.6) else 1.0
+            z = h_ceil * arch + (rib + crag) * (0.24 + 0.76 * arch) * cage_damp
+        else:
+            z = -0.28 - 0.16 * min(d, 1.4)
+        return d, z
+
+    def make_axis_samples(segs):
+        vals = []
+        for idx_s, (a, b, n) in enumerate(segs):
+            start_i = 0 if idx_s == 0 else 1
+            for i in range(start_i, n + 1):
+                vals.append(a + (b - a) * (i / n))
+        return vals
+
+    # Stop X cleanly at -10.8m so the left tunnel forms a crisp open arched Mine Entrance Mouth!
+    xs = make_axis_samples([(-10.8, -5.0, 32), (-5.0, 6.5, 64), (6.5, 22.0, 24)])
+    ys = make_axis_samples([(-16.0, -8.5, 20), (-8.5, 3.6, 68)])
+    nx, ny = len(xs) - 1, len(ys) - 1
+
+    bm_c = bmesh.new()
+    grid_v = [[None] * (nx + 1) for _ in range(ny + 1)]
+    grid_d = [[10.0] * (nx + 1) for _ in range(ny + 1)]
+    for iy, y in enumerate(ys):
+        for ix, x in enumerate(xs):
+            d, z = eval_upper_z(x, y)
+            grid_d[iy][ix] = d
+            if d < 1.15:
+                grid_v[iy][ix] = bm_c.verts.new((x, y, z))
+
+    for iy in range(ny):
+        for ix in range(nx):
+            d00, d10 = grid_d[iy][ix], grid_d[iy][ix + 1]
+            d11, d01 = grid_d[iy + 1][ix + 1], grid_d[iy + 1][ix]
+            if min(d00, d10, d11, d01) < 0.55:
+                v00 = grid_v[iy][ix]
+                v10 = grid_v[iy][ix + 1]
+                v11 = grid_v[iy + 1][ix + 1]
+                v01 = grid_v[iy + 1][ix]
+                if v00 and v10 and v11 and v01:
+                    bm_c.faces.new((v00, v01, v11, v10)).smooth = True
+
+    me_cav = bpy.data.meshes.new("UpperMine_Cavern_Shell_Mesh")
+    bm_c.to_mesh(me_cav); bm_c.free()
+    me_cav.materials.append(mat_rock)
+    cav = bpy.data.objects.new("UpperMine_Cavern_Shell", me_cav)
+    col_head.objects.link(cav)
+
+    # Sculpted damp grey rock stalactites & overhanging ribs (matches Shot 1 rock language!)
+    rng_st = random.Random(305)
+    stal_coords = [
+        (-2.8, -1.8), (2.7, -1.9), (-4.2, -4.2), (3.8, -2.8),
+        (-5.6, -0.6), (-7.2, -3.4), (-8.6, 0.2), (-9.4, -2.8),
+        (5.5, -2.5), (6.2, -5.2), (-1.2, -6.4), (1.8, -6.8),
+    ]
+    for idx, (sx, sy) in enumerate(stal_coords):
+        d_s, sz_top = eval_upper_z(sx, sy)
+        if d_s >= -0.25 or sz_top < 2.5:
+            continue
+        h_st = rng_st.uniform(0.45, 0.88)
+        bm_s = bmesh.new()
+        bmesh.ops.create_icosphere(bm_s, subdivisions=2, radius=1.0)
+        for v in bm_s.verts:
+            t = (v.co.z + 1.0) * 0.5
+            rad = (0.035 + 0.19 * (t ** 1.4)) * (0.85 + 0.30 * math.sin(v.co.z * 6.5 + idx))
+            v.co.x = v.co.x * rad + 0.03 * math.sin(t * 5.0 + idx)
+            v.co.y = v.co.y * rad + 0.03 * math.cos(t * 4.5 + idx)
+            v.co.z = (t - 1.0) * h_st
+        bmesh.ops.recalc_face_normals(bm_s, faces=bm_s.faces)
+        me_s = bpy.data.meshes.new(f"UpperMine_Stalactite_{idx:02d}_Mesh")
+        bm_s.to_mesh(me_s); bm_s.free()
+        for p in me_s.polygons:
+            p.use_smooth = True
+        me_s.materials.append(mat_rock_rib)
+        st = bpy.data.objects.new(f"UpperMine_Stalactite_{idx:02d}", me_s)
+        col_head.objects.link(st)
+        st.location = (sx, sy, sz_top + 0.20)
+
+    # Mine Entrance Mouth Concrete & Steel Portal Frame at X = -10.5, Y = -1.6 (angled slightly along tunnel axis!)
+    mouth_root = bpy.data.objects.new("UpperMine_EntranceMouth_Portal", None)
+    col_head.objects.link(mouth_root)
+    mouth_root.location = (-10.5, -1.65, 0.0)
+    mouth_root.rotation_euler = (0.0, 0.0, math.radians(-12.5))
+    lcp.add_box(col_head, "MineMouth_ConcretePier_L", (1.25, 0.85, 4.40), loc=(0.0, -2.55, 2.15), mat=mat_curb, parent=mouth_root, bevel=0.04)
+    lcp.add_box(col_head, "MineMouth_ConcretePier_R", (1.25, 0.85, 4.40), loc=(0.0,  2.55, 2.15), mat=mat_curb, parent=mouth_root, bevel=0.04)
+    lcp.add_box(col_head, "MineMouth_ConcreteLintel", (1.40, 6.20, 1.15), loc=(0.0,  0.00, 4.25), mat=mat_curb, parent=mouth_root, bevel=0.05)
+    lcp.add_box(col_head, "MineMouth_SteelArchBeam",  (0.32, 4.70, 0.24), loc=(0.42, 0.00, 3.62), mat=mat_steel, parent=mouth_root, bevel=0.01)
+    # Weathered dark-iron mine-mouth entrance ribs tucked cleanly inside the left tunnel arch
+    mat_ribiron = make_industrial_steel_mat("EP03_MineRibIron_Mat", "#20262E", metallic=0.72, rough_bias=0.66)
+    for rx in (1.6, 3.2):
+        lcp.add_box(col_head, f"MineMouth_RibPostL_{rx:.1f}", (0.18, 0.18, 3.35), loc=(rx, -2.05, 1.65), mat=mat_ribiron, parent=mouth_root, bevel=0.01)
+        lcp.add_box(col_head, f"MineMouth_RibPostR_{rx:.1f}", (0.18, 0.18, 3.35), loc=(rx,  2.05, 1.65), mat=mat_ribiron, parent=mouth_root, bevel=0.01)
+        lcp.add_box(col_head, f"MineMouth_RibTop_{rx:.1f}",   (0.18, 4.15, 0.18), loc=(rx,  0.00, 3.35), mat=mat_ribiron, parent=mouth_root, bevel=0.01)
+    # Yellow/black entrance warning gate post & half-open steel barrier rail at mine mouth
+    lcp.add_cyl(col_head, "MineMouth_BarrierPost_L", 0.065, 1.18, 12, loc=(0.2, -1.85, 0.56), mat=mat_haz, parent=mouth_root)
+    lcp.add_cyl(col_head, "MineMouth_BarrierPost_R", 0.065, 1.18, 12, loc=(0.2,  1.85, 0.56), mat=mat_haz, parent=mouth_root)
+    lcp.add_box(col_head, "MineMouth_BarrierArm",    (0.07, 2.25, 0.10), loc=(0.2, -0.70, 0.88), rot=(math.radians(22), 0, 0), mat=mat_haz, parent=mouth_root, bevel=0.01)
+    # Dark outer hillside rock silhouettes just beyond the cave mouth so exterior feels mountainous, NOT flat ocean/void!
+    for idx_b, (bx, by, bz, sx, sy, sz) in enumerate([
+        (-13.8, -5.8, 2.2, 2.8, 3.2, 4.2),
+        (-14.2,  3.2, 2.4, 3.0, 3.4, 4.6),
+        (-19.5, -1.2, 1.8, 4.0, 8.5, 3.2),
+    ]):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1.0, location=(bx, by, bz))
+        bo = bpy.context.active_object
+        bo.name = f"MineMouth_OuterCliff_{idx_b}"
+        bo.scale = (sx, sy, sz)
+        bpy.ops.object.transform_apply(scale=True)
+        for p in bo.data.polygons:
+            p.use_smooth = True
+        bo.data.materials.append(mat_rock)
+        lcp.link_exclusive(bo, col_head)
+
+    # 2. Rain-Damp Upper Mine Floor & Concrete Collar Apron at Z = -0.055 (zero Z-fighting with cage deck at Z=0!)
     bm_g = bmesh.new()
-    bmesh.ops.create_grid(bm_g, x_segments=64, y_segments=64, size=14.0)
+    bmesh.ops.create_grid(bm_g, x_segments=88, y_segments=72, size=1.0)
     for v in bm_g.verts:
-        v.co.z = -0.055 + 0.008 * math.sin(v.co.x * 1.4) * math.cos(v.co.y * 1.4)
+        v.co.x = v.co.x * 26.0 + 1.0
+        v.co.y = v.co.y * 14.0 - 5.5
+        flat_apron = 0.0 if (abs(v.co.x) < 2.8 and -3.2 < v.co.y < 1.8) else 1.0
+        v.co.z = -0.055 + 0.020 * math.sin(v.co.x * 1.4 + v.co.y * 1.2) * flat_apron
     bmesh.ops.recalc_face_normals(bm_g, faces=bm_g.faces)
     me_g = bpy.data.meshes.new("Surface_ConcreteCollar_Mesh")
     bm_g.to_mesh(me_g); bm_g.free()
@@ -1097,81 +1337,56 @@ def build_scene_c_surface_headframe(skip_render=False):
     gr = bpy.data.objects.new("Surface_ConcreteCollar_Apron", me_g)
     col_ground.objects.link(gr)
 
-    mat_curb = make_industrial_steel_mat("EP03_ConcreteCurb_Mat", "#4A5460", metallic=0.05, rough_bias=0.48)
     lcp.add_box(col_ground, "ShaftCollar_Curb_B", (3.20, 0.34, 0.16), loc=(0.0,  1.42, 0.04), mat=mat_curb, bevel=0.015)
     lcp.add_box(col_ground, "ShaftCollar_Curb_L", (0.34, 2.86, 0.16), loc=(-1.44, 0.12, 0.04), mat=mat_curb, bevel=0.015)
     lcp.add_box(col_ground, "ShaftCollar_Curb_R", (0.34, 2.86, 0.16), loc=( 1.44, 0.12, 0.04), mat=mat_curb, bevel=0.015)
 
-    # 2. Emerged Origin-Locked Elevator Cage at 0m (Gate swung half-open!)
+    # 3. Upper-Level Industrial Steel Elevator Portal Bay ("上层副井马头门" — matches Shot 1's ShaftPortal!)
+    lcp.add_box(col_head, "ShaftPortal_ConcreteLeft",  (0.60, 1.30, 3.75), loc=(-1.64, -1.08, 1.82), mat=mat_steel, bevel=0.02)
+    lcp.add_box(col_head, "ShaftPortal_ConcreteRight", (0.60, 1.30, 3.75), loc=( 1.64, -1.08, 1.82), mat=mat_steel, bevel=0.02)
+    lcp.add_box(col_head, "ShaftPortal_Lintel",        (3.92, 1.35, 0.68), loc=( 0.00, -1.08, 3.45), mat=mat_steel, bevel=0.02)
+    # Recessed back & side concrete liner walls behind the elevator shaft pocket so ZERO void ever peeks through cage bars!
+    lcp.add_box(col_head, "ShaftBay_BackWall",  (4.20, 0.45, 6.20), loc=( 0.00,  1.88, 2.90), mat=mat_curb, bevel=0.02)
+    lcp.add_box(col_head, "ShaftBay_SideWallL", (0.45, 3.20, 6.20), loc=(-1.92,  0.40, 2.90), mat=mat_curb, bevel=0.02)
+    lcp.add_box(col_head, "ShaftBay_SideWallR", (0.45, 3.20, 6.20), loc=( 1.92,  0.40, 2.90), mat=mat_curb, bevel=0.02)
+
+    # Guide rails & twin hoist cables rising cleanly up into the dark recessed rock shaft throat!
+    hw = 2.36 * 0.5
+    for cx in (-hw * 1.07, hw * 1.07):
+        for cy in (-hw * 1.07, hw * 1.07):
+            lcp.add_box(col_head, f"UpperShaft_GuideRail_{cx:+.2f}_{cy:+.2f}", (0.09, 0.09, 6.4), loc=(cx, cy, 3.0), mat=mat_steel, bevel=0.006)
+    for wx in (-0.32, 0.32):
+        lcp.add_cyl(col_head, f"UpperShaft_HoistCable_{wx:+.2f}", 0.018, 3.8, 10, loc=(wx, 0.0, 4.55), mat=mat_darkiron)
+    # Yellow safety bollards & wall electrical conduit flanking the shaft portal
+    for bx in (-2.28, 2.28):
+        lcp.add_cyl(col_head, f"UpperShaft_Bollard_{bx:+.1f}", 0.075, 0.92, 14, loc=(bx, -1.95, 0.41), mat=mat_haz)
+    lcp.add_box(col_head, "UpperShaft_JunctionBox", (0.28, 0.42, 0.58), loc=(1.96, -1.68, 1.55), mat=mat_steel, bevel=0.015)
+
+    # Overhead caged industrial floodlight fixture mounted under the portal rock arch
+    lcp.add_box(col_head, "UpperPortal_FloodHousing", (0.68, 0.26, 0.16), loc=(0.0, -1.92, 3.55), rot=(math.radians(24), 0, 0), mat=mat_steel, bevel=0.01)
+    lcp.add_box(col_head, "UpperPortal_FloodGlass",   (0.58, 0.20, 0.04), loc=(0.0, -1.95, 3.47), rot=(math.radians(24), 0, 0), mat=mat_workbulb)
+
+    # 4. Emerged Origin-Locked Elevator Cage at 0m (same industrial cage as Shot 1 & Shot 4!)
     build_industrial_elevator_cage(col_head, "Surface_EmergedElevatorCage",
                                    origin=(0.0, 0.0, 0.0), rot_z=0.0,
                                    gate_open=0.62, with_sparks=False, with_radar_and_lever=True, animate_lamp=True)
 
-    # 3. Towering 11.2m Black Industrial Steel I-Beam Headframe Tower + Twin Sheave Wheels!
-    def add_strut(sname, p1, p2, thick=0.14, mat=mat_steel):
-        v1, v2 = Vector(p1), Vector(p2)
-        mid = (v1 + v2) * 0.5
-        d = v2 - v1
-        q = Vector((0, 0, 1)).rotation_difference(d.normalized())
-        obj = lcp.add_box(col_head, sname, (thick, thick, d.length), loc=mid, mat=mat, bevel=0.008)
-        obj.rotation_mode = 'QUATERNION'; obj.rotation_quaternion = q
-        return obj
-
-    base_pts = [(-2.15, -2.15, -0.05), (2.15, -2.15, -0.05), (2.15, 2.15, -0.05), (-2.15, 2.15, -0.05)]
-    top_pts  = [(-1.25, -1.25, 10.6),  (1.25, -1.25, 10.6),  (1.25, 1.25, 10.6),  (-1.25, 1.25, 10.6)]
-    for i in range(4):
-        add_strut(f"Headframe_MainLeg_{i}", base_pts[i], top_pts[i], thick=0.22)
-        lcp.add_box(col_head, f"Headframe_Footing_{i}", (0.65, 0.65, 0.35), loc=(base_pts[i][0], base_pts[i][1], 0.12), mat=mat_curb, bevel=0.02)
-
-    add_strut("Headframe_Backstay_L", (-1.25, 1.25, 10.2), (-2.2, 8.2, -0.05), thick=0.24)
-    add_strut("Headframe_Backstay_R", ( 1.25, 1.25, 10.2), ( 2.2, 8.2, -0.05), thick=0.24)
-
-    tiers = [3.6, 6.8, 10.2]
-    for ti, zt in enumerate(tiers):
-        f = zt / 10.6
-        pts = [Vector(base_pts[i]).lerp(Vector(top_pts[i]), f) for i in range(4)]
-        for i in range(4):
-            add_strut(f"Headframe_Ring_{ti}_{i}", pts[i], pts[(i + 1) % 4], thick=0.14)
-        if ti > 0:
-            f_prev = tiers[ti - 1] / 10.6
-            pts_p = [Vector(base_pts[i]).lerp(Vector(top_pts[i]), f_prev) for i in range(4)]
-            for i in range(4):
-                j = (i + 1) % 4
-                add_strut(f"Headframe_XBraceA_{ti}_{i}", pts_p[i], pts[j], thick=0.075)
-                add_strut(f"Headframe_XBraceB_{ti}_{i}", pts_p[j], pts[i], thick=0.075)
-
-    lcp.add_box(col_head, "Headframe_CrownDeck", (2.90, 2.90, 0.14), loc=(0, 0, 10.55), mat=mat_steel, bevel=0.01)
-    for wx in (-0.36, 0.36):
-        bpy.ops.mesh.primitive_torus_add(major_radius=0.86, minor_radius=0.075, major_segments=32, minor_segments=12,
-                                         location=(wx, 0.0, 11.45), rotation=(0, math.radians(90), 0))
-        wh = bpy.context.active_object; wh.name = f"Headframe_SheaveWheel_{wx:+.2f}"
-        wh.data.materials.append(mat_darkiron); lcp.link_exclusive(wh, col_head)
-        for sp in range(8):
-            lcp.add_cyl(col_head, f"Headframe_Spoke_{wx:+.2f}_{sp}", 0.028, 1.65, 8,
-                        loc=(wx, 0.0, 11.45), rot=(sp * (math.pi / 4.0), 0, 0), mat=mat_darkiron)
-        add_strut(f"Headframe_HoistCable_Vert_{wx:+.2f}", (wx, 0.0, 2.75), (wx, 0.0, 11.45), thick=0.026, mat=mat_darkiron)
-        add_strut(f"Headframe_HoistCable_Winch_{wx:+.2f}", (wx, 0.0, 11.45), (wx * 2.2, 8.2, 1.8), thick=0.026, mat=mat_darkiron)
-
-    lcp.add_box(col_head, "Surface_WinchHouse", (6.8, 4.4, 3.8), loc=(0.0, 10.2, 1.85), mat=mat_steel, bevel=0.04)
-    for fx in (-6.5, -3.8, 3.8, 6.5):
-        lcp.add_cyl(col_head, f"Surface_FencePost_{fx:+.1f}", 0.045, 2.3, 8, loc=(fx, 5.2, 1.10), mat=mat_steel)
-
-    # 4. Prominent Front-Mounted Rotating Red Industrial Warning Beacon!
+    # 5. Prominent Front-Left Portal Rotating Red Industrial Warning Beacon!
     beacon_piv = bpy.data.objects.new("Headframe_WarningBeacon_Pivot", None)
     col_head.objects.link(beacon_piv)
-    beacon_piv.location = (-1.95, -2.18, 3.68)
-    lcp.add_box(col_head, "Beacon_Bracket", (0.28, 0.34, 0.08), loc=(0.12, 0.16, -0.08), mat=mat_steel, parent=beacon_piv)
-    lcp.add_cyl(col_head, "Beacon_Base", 0.12, 0.14, 16, loc=(0, 0, -0.04), mat=mat_steel, parent=beacon_piv)
-    lcp.add_cyl(col_head, "Beacon_RedDome", 0.11, 0.25, 18, loc=(0, 0, 0.14), mat=mat_beacon_red, parent=beacon_piv)
+    beacon_piv.location = (-1.64, -1.92, 2.98)
+    lcp.add_box(col_head, "Beacon_Bracket", (0.22, 0.34, 0.08), loc=(0.0, 0.18, -0.08), mat=mat_steel, parent=beacon_piv)
+    lcp.add_cyl(col_head, "Beacon_Base", 0.10, 0.12, 16, loc=(0, 0, -0.03), mat=mat_steel, parent=beacon_piv)
+    lcp.add_cyl(col_head, "Beacon_RedDome", 0.095, 0.22, 18, loc=(0, 0, 0.13), mat=mat_beacon_red, parent=beacon_piv)
     ld_b = bpy.data.lights.new("Beacon_SweepSpot", type='SPOT')
-    ld_b.energy = 1800.0; ld_b.color = (1.0, 0.10, 0.08); ld_b.spot_size = math.radians(62.0); ld_b.spot_blend = 0.65
+    ld_b.energy = 1400.0; ld_b.color = (1.0, 0.10, 0.08); ld_b.spot_size = math.radians(66.0); ld_b.spot_blend = 0.65
     lo_b = bpy.data.objects.new("Beacon_SweepSpot", ld_b)
-    col_lit.objects.link(lo_b); lo_b.parent = beacon_piv; lo_b.location = (0, 0, 0.14)
-    lo_b.rotation_euler = (math.radians(64.0), 0.0, math.radians(-135.0))
+    col_lit.objects.link(lo_b); lo_b.parent = beacon_piv; lo_b.location = (0, 0, 0.13)
+    lo_b.rotation_euler = (math.radians(74.0), 0.0, math.radians(-135.0))
     ld_bp = bpy.data.lights.new("Beacon_GlowPoint", type='POINT')
-    ld_bp.energy = 240.0; ld_bp.color = (1.0, 0.12, 0.08); ld_bp.shadow_soft_size = 0.28
+    ld_bp.energy = 180.0; ld_bp.color = (1.0, 0.12, 0.08); ld_bp.shadow_soft_size = 0.25
     lo_bp = bpy.data.objects.new("Beacon_GlowPoint", ld_bp)
-    col_lit.objects.link(lo_bp); lo_bp.parent = beacon_piv; lo_bp.location = (0, -0.08, 0.16)
+    col_lit.objects.link(lo_bp); lo_bp.parent = beacon_piv; lo_bp.location = (0, -0.08, 0.15)
 
     scene.frame_start = 1; scene.frame_end = 150
     for fr in (1, 91, 151):
@@ -1181,7 +1396,7 @@ def build_scene_c_surface_headframe(skip_render=False):
     val_spread.outputs[0].default_value = 0.78; val_spread.outputs[0].keyframe_insert("default_value", frame=110)
     val_spread.outputs[0].default_value = 1.00; val_spread.outputs[0].keyframe_insert("default_value", frame=150)
 
-    # 5. Final Twist Hero Props: 3 Twitching Tissue Samples + Seamless Radial-Faded Wet Dark-Ichor Contact Pools!
+    # 6. Final Twist Hero Props: 3 Twitching Tissue Samples + Seamless Radial-Faded Wet Dark-Ichor Contact Pools!
     mat_ooze = bpy.data.materials.new("EP03_SampleIchorPool_Mat")
     nt_o = mat_ooze.node_tree
     bsdf_o = lcp.get_bsdf(nt_o)
@@ -1217,7 +1432,6 @@ def build_scene_c_surface_headframe(skip_render=False):
             p = 1.0 + 0.07 * math.sin(fr * 0.42 + si * 1.9)
             ts.scale = (sc_b * p, sc_b * p, sc_b * (2.0 - p))
             ts.keyframe_insert(data_path="scale", frame=fr)
-        # Smooth radial-alpha faded wet ichor puddle mesh (zero hard polygon edge!)
         bpy.ops.mesh.primitive_circle_add(vertices=48, radius=0.26 * sc_b, fill_type='TRIFAN', location=(sl[0], sl[1], 0.003))
         po = bpy.context.active_object
         po.name = f"S05_IchorPool_{si + 1:02d}"
@@ -1229,24 +1443,32 @@ def build_scene_c_surface_headframe(skip_render=False):
     lo_ts = bpy.data.objects.new("Lit_Samples_CrimsonPulse", ld_ts)
     col_lit.objects.link(lo_ts); lo_ts.location = (0.16, -1.55, 0.32)
 
-    # 6. Fine Cinema Night-Rain Streaks (delicate wind-angled mist threads, zero thick white sticks!)
-    mat_rain = lcp.make_pbr_mat("EP03_RainStreak_Mat", "#9CBEE0", roughness=0.05, emission_hex="#6D96C4", emission_strength=0.45)
+    # 7. Fine Night-Rain Streaks ONLY Outside/At the Arched Mine Entrance Mouth (NOT raining through the rock ceiling!)
+    mat_rain = lcp.make_pbr_mat("EP03_RainStreak_Mat", "#9CBEE0", roughness=0.05, emission_hex="#6D96C4", emission_strength=0.65)
     rng = random.Random(909)
-    for ri in range(80):
-        rx = rng.uniform(-4.8, 4.8); ry = rng.uniform(-5.5, 3.8); rz = rng.uniform(0.5, 9.0)
-        lcp.add_box(col_twist, f"RainDropStreak_{ri:02d}", (0.0022, 0.0022, rng.uniform(0.28, 0.62)),
-                    loc=(rx, ry, rz), rot=(math.radians(9), math.radians(-5), 0), mat=mat_rain)
+    for ri in range(60):
+        rx = rng.uniform(-15.5, -10.2); ry = rng.uniform(-4.4, 1.4); rz = rng.uniform(0.3, 4.8)
+        lcp.add_box(col_twist, f"RainDropStreak_{ri:02d}", (0.0035, 0.0035, rng.uniform(0.30, 0.65)),
+                    loc=(rx, ry, rz), rot=(math.radians(10), math.radians(-8), 0), mat=mat_rain)
 
-    # 7. Stormy Night-Rain Moonlight + Industrial Downlight under Headframe Crown
-    lcp._add_area(col_lit, "Lit_NightRain_MoonKey",   (-6.5, -7.5, 9.5), (48, 0, -40), 1850.0, 8.0, (0.58, 0.74, 1.0))
-    lcp._add_area(col_lit, "Lit_NightRain_BackRim",   ( 4.5,  6.5, 8.0), (54, 0, 145), 1200.0, 6.5, (0.66, 0.80, 1.0))
-    lcp._add_area(col_lit, "Lit_Headframe_WorkFlood", ( 0.0, -2.0, 6.2), (16, 0,   0),  420.0, 2.2, (0.72, 0.86, 1.0))
+    # 8. Upper-Level Mine Entrance Lighting:
+    #    - Cool stormy night-blue moonlight spilling IN through the left cave mouth (controlled so rock never blows out!)
+    #    - Cold white industrial work floodlight mounted above the steel elevator portal!
+    #    - Subtle cool cavern bounce so damp grey rock walls & stalactites read crisp on mobile!
+    lcp._add_area(col_lit, "Lit_NightRain_MoonKey",   (-13.0, -1.4, 3.3), (68, 0, -82), 1150.0, 4.6, (0.42, 0.66, 1.0))
+    lcp._add_area(col_lit, "Lit_Headframe_WorkFlood", ( 0.0, -2.05, 3.35), (20, 0,   0),  460.0, 1.5, (0.76, 0.88, 1.0))
+    lcp._add_area(col_lit, "Lit_MineMouth_RimSpill",  (-8.2, -2.2, 2.6),  (68, 0, -72),  260.0, 2.6, (0.48, 0.72, 1.0))
+
+    ld_cav = bpy.data.lights.new("Lit_UpperCavern_Bounce", type='POINT')
+    ld_cav.energy = 110.0; ld_cav.color = (0.54, 0.68, 0.90); ld_cav.shadow_soft_size = 1.6
+    lo_cav = bpy.data.objects.new("Lit_UpperCavern_Bounce", ld_cav)
+    col_lit.objects.link(lo_cav); lo_cav.location = (2.4, -4.8, 2.9)
 
     cams = [
-        lcp._add_cam(col_lit, "Cam_01_S05_Headframe_NightRain",          (-4.60, -7.80, 1.72), ( 0.05,  0.00, 3.65), lens=24.0),
+        lcp._add_cam(col_lit, "Cam_01_S05_Headframe_NightRain",          ( 3.35, -6.20, 1.75), (-1.10, -0.75, 1.55), lens=24.0),
         lcp._add_cam(col_lit, "Cam_02_S05_Samples_CrimsonSpread_Macro",  ( 0.56, -2.85, 0.58), ( 0.16, -1.55, 0.00), lens=44.0),
-        lcp._add_cam(col_lit, "Cam_03_S05_CageInterior_Exhausted",       (-0.45,  0.65, 1.05), ( 0.16, -1.65, 0.25), lens=26.0),
-        lcp._add_cam(col_lit, "Cam_04_Surface_Overview",                 ( 6.80, -8.80, 6.20), ( 0.00,  0.50, 3.20), lens=26.0),
+        lcp._add_cam(col_lit, "Cam_03_S05_CageInterior_Exhausted",       ( 0.46, -1.35, 1.05), (-0.10,  0.65, 0.48), lens=26.0),
+        lcp._add_cam(col_lit, "Cam_04_Surface_Overview",                 ( 4.60, -7.40, 2.40), (-2.20, -1.20, 1.65), lens=22.0),
     ]
     scene.camera = cams[0]
     scene.frame_set(110)
@@ -1276,13 +1498,15 @@ def build_scene_c_surface_headframe(skip_render=False):
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     skip_render = ("--no-render" in argv)
+    only_c = ("--only-c" in argv)
     os.makedirs(PREVIEW_DIR, exist_ok=True)
     lcp.ensure_ui_textures()
 
-    build_scene_a_crimson_cavern(skip_render=skip_render)
-    build_scene_b_elevator_shaft(skip_render=skip_render)
+    if not only_c:
+        build_scene_a_crimson_cavern(skip_render=skip_render)
+        build_scene_b_elevator_shaft(skip_render=skip_render)
     build_scene_c_surface_headframe(skip_render=skip_render)
-    print("\nALL 3 EP03 MASTER ENVIRONMENTS (V2 PHOTOREAL) BUILT SUCCESSFULLY!")
+    print("\nEP03 MASTER ENVIRONMENTS (V2 PHOTOREAL) BUILT SUCCESSFULLY!")
 
 
 if __name__ == "__main__":

@@ -43,8 +43,9 @@ REM   rebuild_win.bat --render     -> 重建全部模型资产并渲染预览图
 REM   rebuild_win.bat --boss       -> 仅重建 Boss + 小眼睛
 REM   rebuild_win.bat --char       -> 仅重建老陈人物 + 道具 + 9套动作
 REM   rebuild_win.bat --env        -> 仅重建三大环境场景
-REM   rebuild_win.bat --shots      -> 仅重建全部 5 个镜头粗剪工程 (shots\shot01..05_*.blend)
-REM   rebuild_win.bat --all-shots  -> 重建全部模型 + 全部 5 个镜头工程
+REM   rebuild_win.bat --shots      -> 仅重建全部 5 个镜头粗剪工程 + 自动合并 EP03_master_all_shots.blend
+REM   rebuild_win.bat --master     -> 仅重新合并 EP03_master_all_shots.blend
+REM   rebuild_win.bat --all-shots  -> 重建全部模型 + 全部 5 个镜头工程 + 合并总工程
 set "EXTRA_ARGS=--no-render"
 set "MODE=ALL"
 for %%A in (%*) do (
@@ -54,6 +55,7 @@ for %%A in (%*) do (
     if "%%~A"=="--char"      set "MODE=CHAR"
     if "%%~A"=="--env"       set "MODE=ENV"
     if "%%~A"=="--shots"     set "MODE=SHOTS"
+    if "%%~A"=="--master"    set "MODE=MASTER"
     if "%%~A"=="--all-shots" set "MODE=ALL_SHOTS"
 )
 
@@ -63,6 +65,7 @@ if "!MODE!"=="BOSS"      goto :BUILD_BOSS
 if "!MODE!"=="CHAR"      goto :BUILD_CHAR
 if "!MODE!"=="ENV"       goto :BUILD_ENV
 if "!MODE!"=="SHOTS"     goto :BUILD_SHOTS
+if "!MODE!"=="MASTER"    goto :BUILD_MASTER
 
 :BUILD_BOSS
 echo [1/4] 重建 Boss (克苏鲁之脑 P1/P2/Ghost) 与 小眼睛 (Creeper)...
@@ -107,6 +110,13 @@ for %%S in (
         "!BLENDER_EXE!" --background --python "%~dp0src\%%S"
         if !errorlevel! neq 0 goto :FAIL
     )
+)
+
+:BUILD_MASTER
+if exist "%~dp0src\build_master_all_shots.py" (
+    echo [MASTER] 合并全部 5 镜为单场景总工程 (EP03_master_all_shots.blend)...
+    "!BLENDER_EXE!" --background --python "%~dp0src\build_master_all_shots.py" -- %EXTRA_ARGS%
+    if !errorlevel! neq 0 goto :FAIL
 )
 
 :DONE
