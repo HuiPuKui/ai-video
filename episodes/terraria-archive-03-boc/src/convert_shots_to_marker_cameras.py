@@ -50,10 +50,7 @@ SHOT_CUT_SPECS = {
         ("CAM_S03c_Radar_TargetLost",    "S03c 笼壁雷达清零",      165, 285),
     ],
     "shot04_shaft_4brains_combat.blend": [
-        ("CAM_S04a_FourBrains_Wide",     "S04a 4脑四角穿墙+震惊拔枪", 1,  87),
-        ("CAM_S04b_DoubleFlare_OTS",     "S04b 站姿双管信号枪验真",  88, 305),
-        ("CAM_S04c_TopDown_Grenade",     "S04c 俯拍伸手砸雷击退",    306, 480),
-        ("CAM_S04d_Solidify_Charge",     "S04d 幻象凝实四角合围",    481, 645),
+        ("CAM_S04_OneTake_16x9",         "S04 竖井4脑一镜到底",       1, 645),
     ],
     "shot05_boundary_surface_ending.blend": [
         ("CAM_S05a_Shaft_BoundaryExit",  "S05a 过界-38m四脑下沉",  1, 135),

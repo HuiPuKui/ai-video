@@ -1,26 +1,20 @@
 """
-EP03 Shot 04 — 《高潮：垂直竖井急升 → 四脑方形四角 1 真 3 假穿墙 → 站姿震惊即刻双管信号枪连射（穿假脑炸岩壁起火 + 中真脑着火）→ 仅伸手出笼抛雷击退 → 3 幻象急速凝实四角合围》
+EP03 Shot 04 — 《高潮一镜到底：垂直竖井急升 → 四脑方形四角 1 真 3 假穿墙 → 站姿震惊即刻双管信号枪连射（穿假脑炸岩壁起火 + 中真脑着火）→ 主角走到电梯边向下看老陈伸手抛雷击退 → 急退回笼看 3 幻象急速凝实四角合围》
 Timeline: 0:28.2 – 0:49.7 (Frames 1..645 @ 30fps, 21.5s) — Scene B (`master_elevator_shaft_v1.blend`)
 
-4 High-Contrast Camera Cuts:
-  - S04a (f=  1.. 87,  0.0– 2.9s): Wide interior (`19mm`): ALL 4 Split-Brains emerge cleanly inside the open cage
-                                    window in Terraria's iconic 2x2 SQUARE FOUR-CORNER formation (Top-Left, Top-Right,
-                                    Bottom-Left, Bottom-Right). Lao Chen STANDS UPRIGHT, staggers back in immediate
-                                    shock, and instantly whips out his double-barrel Flare Gun (zero crouching, zero delay!).
-  - S04b (f= 88..305,  2.9–10.2s): Standing over-shoulder (`24mm`): Immediate rapid double-barrel Flare Gun fire!
-                                    Shot #1 (f=104) fires realistic magnesium flare (muzzle flash, golden sparks,
-                                    billowing crimson-lit smoke plume) straight through Bottom-Left Ghost -> impacts
-                                    crimson rock wall behind it (f=114) causing a small fiery explosion + sustained
-                                    licking rock-wall fire!
-                                    Shot #2 (f=168) fires straight into Bottom-Right Real Brain (f=176) -> spark burst
-                                    & realistic golden-orange licking flames + rising embers ignite ONLY on Real Brain!
-  - S04c (f=306..480, 10.2–16.0s): Vertical top-down over cage rail (`24mm`): Lao Chen stays 100% INSIDE the steel
-                                    cage (ALL feet & toes strictly Y >= -1.00, ZERO clipping!) and reaches ONLY his
-                                    right gloved hand & forearm out through the 28cm gap between vertical bars to drop
-                                    Last Grenade #2 (f=362) straight into the burning Real Brain -> BOOM (f=394)!
-  - S04d (f=481..645, 16.0–21.5s): Interior wide (`20mm`): Lao Chen standing upright stepping back in dread as the
-                                    enraged burning Real Brain rockets back up to its Bottom-Right corner while ALL 3
-                                    Ghost Illusions rapidly solidify (alpha 0.36 -> 0.90) tightening the 2x2 square!
+100% Continuous First-Person ONE-TAKE (`CAM_S04_OneTake_16x9`, ZERO camera cuts!):
+  - Beat 1 (f=  1.. 87): Back of cage (`20mm` wide): ALL 4 Split-Brains emerge cleanly inside the open cage window
+                          in Terraria's iconic 2x2 SQUARE FOUR-CORNER formation. Lao Chen STANDS UPRIGHT, staggers
+                          back in shock, and immediately whips out his double-barrel Flare Gun!
+  - Beat 2 (f= 88..255): Smooth continuous over-shoulder sidestep following Lao Chen's standing rapid double flares:
+                          Shot #1 (f=104) pierces Bottom-Left Ghost -> explodes & burns on crimson rock wall (f=114)!
+                          Shot #2 (f=168) hits Bottom-Right Real Brain (f=176) -> ignites roaring golden-orange fire!
+  - Beat 3 (f=256..478): Protagonist WALKS FORWARD up to the front elevator bars (`X=-0.14, Y=-1.08, Z=1.68`) and
+                          leans to look steeply DOWN over the waist-high blast skirt as Lao Chen (on the left, feet
+                          100% inside cage) reaches ONLY his right gloved hand out between bars to drop Grenade #2
+                          (f=362) -> BOOM (f=394) blasts burning Real Brain -8.5m down the abyss!
+  - Beat 4 (f=479..645): Protagonist BACKPEDALS smoothly back to the rear of the cage as the enraged burning Real
+                          Brain rockets back up & all 3 Ghosts solidify (alpha 0.36 -> 0.90) closing the 2x2 square!
 """
 
 import math
@@ -49,6 +43,57 @@ def lerp(a, b, t):
 def smoothstep(t):
     t = max(0.0, min(1.0, t))
     return t * t * (3.0 - 2.0 * t)
+
+
+def eval_catmull_path(keys, fr):
+    if fr <= keys[0][0]:
+        return Vector(keys[0][1])
+    if fr >= keys[-1][0]:
+        return Vector(keys[-1][1])
+    for i in range(len(keys) - 1):
+        f0, p0 = keys[i]
+        f1, p1 = keys[i + 1]
+        if f0 <= fr <= f1:
+            t = (fr - f0) / float(f1 - f0)
+            pm1 = keys[max(0, i - 1)][1]
+            p2 = keys[min(len(keys) - 1, i + 2)][1]
+            t2, t3 = t * t, t * t * t
+            out = []
+            for k in range(3):
+                v = 0.5 * (
+                    (2.0 * p0[k])
+                    + (-pm1[k] + p1[k]) * t
+                    + (2.0 * pm1[k] - 5.0 * p0[k] + 4.0 * p1[k] - p2[k]) * t2
+                    + (-pm1[k] + 3.0 * p0[k] - 3.0 * p1[k] + p2[k]) * t3
+                )
+                out.append(v)
+            return Vector(out)
+    return Vector(keys[-1][1])
+
+
+def spring_damper_1d(targets, dt=1.0 / 30.0, freq_hz=2.4, zeta=0.82):
+    if not targets:
+        return []
+    w = 2.0 * math.pi * freq_hz
+    x = targets[0]
+    v = 0.0
+    sub = 4
+    h = dt / sub
+    out = []
+    for u_val in targets:
+        for _ in range(sub):
+            a = (w * w) * (u_val - x) - (2.0 * zeta * w) * v
+            v += a * h
+            x += v * h
+        out.append(x)
+    return out
+
+
+def spring_damper_vec3(vecs, dt=1.0 / 30.0, freq_hz=2.2, zeta=0.84):
+    xs = spring_damper_1d([p.x for p in vecs], dt, freq_hz, zeta)
+    ys = spring_damper_1d([p.y for p in vecs], dt, freq_hz, zeta)
+    zs = spring_damper_1d([p.z for p in vecs], dt, freq_hz, zeta)
+    return [Vector((x, y, z)) for x, y, z in zip(xs, ys, zs)]
 
 
 def iter_action_fcurves(act):
@@ -1386,16 +1431,16 @@ def build_shot04(render_preview=False, extra_kf_dir=None):
     lc_keys = [
         (1,   ( 0.62, -0.46, 0.0),   -10.0),
         (28,  ( 0.62, -0.46, 0.0),   -10.0),
-        (44,  ( 0.58, -0.16, 0.0),   -14.0),  # Sharp startled standing stagger back when 4 Brains burst out!
-        (82,  ( 0.56, -0.22, 0.0),   -12.0),  # Stays facing Brains while whipping Flare Gun out (no chest turn!)
-        (90,  ( 0.36, -0.50, 0.0),   yaw_shot1),  # Cut to S04b: braced standing aim on Bottom-Left Ghost!
-        (134, ( 0.36, -0.50, 0.0),   yaw_shot1),  # Fires Flare #1 at f=104 -> pierces Ghost_BL -> rock wall fire!
-        (158, ( 0.34, -0.50, 0.0),   yaw_shot2),  # Swings swiftly right onto Bottom-Right Real Brain!
-        (252, ( 0.34, -0.50, 0.0),   yaw_shot2),  # Fires Flare #2 at f=168 -> IGNITES Real Brain ON FIRE!
-        (305, ( 0.64, -0.66, 0.0),    -6.0),  # Steps up to bar gap X=+0.28..+0.56 (compact standing feet stay Y >= -0.84!)
+        (44,  ( 0.58, -0.18, 0.0),   -14.0),  # Sharp startled standing stagger back when 4 Brains burst out!
+        (74,  ( 0.54, -0.26, 0.0),   -16.0),  # Whips Flare Gun out facing Brains!
+        (96,  ( 0.38, -0.50, 0.0),   yaw_shot1),  # Smooth continuous turn into braced standing aim on Bottom-Left Ghost!
+        (134, ( 0.38, -0.50, 0.0),   yaw_shot1),  # Fires Flare #1 at f=104 -> pierces Ghost_BL -> rock wall fire!
+        (160, ( 0.36, -0.50, 0.0),   yaw_shot2),  # Swings swiftly right onto Bottom-Right Real Brain!
+        (252, ( 0.36, -0.50, 0.0),   yaw_shot2),  # Fires Flare #2 at f=168 -> IGNITES Real Brain ON FIRE!
+        (305, ( 0.64, -0.66, 0.0),    -6.0),  # Smoothly steps up to bar gap X=+0.28..+0.56 (compact standing feet!)
         (345, ( 0.64, -0.68, 0.0),    -4.0),
         (478, ( 0.64, -0.62, 0.0),    -6.0),
-        (520, ( 0.50,  0.04, 0.0),   -16.0),
+        (525, ( 0.50,  0.04, 0.0),   -16.0),
         (645, ( 0.48,  0.18, 0.0),   -18.0),
     ]
     for fr, loc, yaw_deg in lc_keys:
@@ -1495,8 +1540,17 @@ def build_shot04(render_preview=False, extra_kf_dir=None):
 
     build_realistic_grenade_blast(col_fx, g2_det, f_boom=394)
 
-    # 6. Create CONTAIN-03 POV Camera Rig + Lock ALL 4 Split-Brains' Golden Heart-Eyes DEAD onto POV!
-    rig, cam, aim, lamp = u.create_pov_camera_rig(col_shot, lens=19.0, lamp_energy=400.0, lamp_spot_deg=74.0)
+    # 6. Create CONTAIN-03 POV Camera Rig — 100% CONTINUOUS SINGLE-CAMERA ONE-TAKE (一镜到底, ZERO CUTS!)
+    #    Protagonist moves organically inside the cage:
+    #      - f=  1.. 86: Rear of cage watching 2x2 Square emerge + standing Lao Chen shock & draw
+    #      - f= 86..140: Smooth step forward-right to watch Flare #1 pierce Bottom-Left Ghost -> wall explosion/fire
+    #      - f=140..255: Smooth sidestep left behind Lao Chen's shoulder tracking Flare #2 -> Real Brain ON FIRE!
+    #      - f=255..354: Protagonist WALKS FORWARD right up to the front elevator bars (`X=-0.14, Y=-1.08, Z=1.70`)
+    #                    and leans forward looking steeply DOWN over the waist-high steel skirt as Lao Chen drops
+    #                    Grenade #2 (`f=362`) -> BOOM (`f=394`) blasts Real Brain down the abyss!
+    #      - f=472..565: Protagonist BACKPEDALS urgently back to rear of cage tilting gaze UP as burning Real Brain
+    #                    rockets back up & all 3 Ghosts solidify tightening the 2x2 Square!
+    rig, cam, aim, lamp = u.create_pov_camera_rig(col_shot, lens=19.5, lamp_energy=400.0, lamp_spot_deg=76.0)
     for br in all_brains:
         pb_e = br.pose.bones.get("Heart_Eye")
         if pb_e:
@@ -1504,101 +1558,103 @@ def build_shot04(render_preview=False, extra_kf_dir=None):
                 if con.type in {"DAMPED_TRACK", "TRACK_TO"}:
                     con.target = rig
 
-    # 4 High-Contrast Camera Cuts:
-    #   S04a (  1.. 87): 19mm Wide interior showing ALL 4 Split-Brains in crisp 2x2 SQUARE + standing Lao Chen shocked & drawing!
-    #   S04b ( 88..305): 24mm Clean over-the-shoulder (unobstructed!) for Flare #1 (Ghost -> Wall Fire) & Flare #2 (Real Brain ON FIRE)!
-    #   S04c (306..480): 24mm Top-down over front rail watching ONLY Lao Chen's gloved hand drop Grenade #2 -> BOOM!
-    #   S04d (481..645): 20mm Wide interior catching burning Real Brain surging up + all 4 square corners solidifying!
-    for fr in range(1, 646):
+    pov_keys = [
+        (1,   (-0.18,  0.90, 1.54)),  # Wide rear-cage stance showing entire 2x2 Square + Lao Chen on left
+        (68,  (-0.16,  0.84, 1.54)),  # Holds wide through 4-brain emerge, shock stagger & flare gun draw
+        (100, (-0.48,  0.34, 1.60)),  # Smooth step forward-right for unobstructed view of Flare #1 & wall fire!
+        (134, (-0.52,  0.26, 1.61)),  # Watching crimson rock wall explode & burn behind unharmed Ghost_BL
+        (164, (-0.06,  0.48, 1.58)),  # Smooth sidestep left behind Lao Chen's shoulder tracking Flare #2!
+        (246, (-0.06,  0.44, 1.57)),  # Watching Real Brain burn in roaring golden-orange flames!
+        (292, (-0.12, -0.18, 1.58)),  # Protagonist starts WALKING FORWARD toward front elevator edge!
+        (338, (-0.14, -1.00, 1.65)),  # Arrives at front bars (centered in 28cm gap X=-0.28..0.00!)
+        (356, (-0.14, -1.18, 1.68)),  # Leans head right up against front bars peering cleanly DOWN into vertical shaft!
+        (393, (-0.14, -1.20, 1.68)),  # Unobstructed view of Lao Chen's outstretched hand + falling Grenade #2 + Real Brain!
+        (408, (-0.14, -0.96, 1.62)),  # Instinctive recoil step back from Grenade #2 shockwave blast!
+        (434, (-0.14, -1.18, 1.68)),  # Peeks back down over rail watching blasted Real Brain plummet -10m!
+        (476, (-0.14, -1.12, 1.66)),  # Real Brain roars back up -> protagonist begins urgent backpedal!
+        (524, (-0.16,  0.10, 1.56)),  # Rapid backpedal across cage floor looking up from abyss!
+        (568, (-0.18,  0.82, 1.54)),  # Reaches back cage wall as burning Real Brain + 3 solidifying Ghosts surge!
+        (645, (-0.18,  0.90, 1.54)),  # Wide final frame: all 4 solid square corners closing in on bars!
+    ]
+    aim_keys = [
+        (1,   ( 0.00, -2.80, 1.74)),
+        (38,  ( 0.08, -2.80, 1.84)),  # Centered squarely on all 4 emerging corners
+        (78,  ( 0.35, -2.80, 1.68)),  # Following Lao Chen whipping out Flare Gun
+        (108, ( 1.32, -3.05, 1.20)),  # Tracking Flare #1 piercing Ghost_BL -> rock wall fire!
+        (134, ( 1.42, -3.15, 1.18)),  # Holding briefly on burning crimson rock wall behind Ghost
+        (168, (-1.12, -2.74, 1.12)),  # Swinging smoothly across to Flare #2 hitting Real Brain!
+        (238, (-1.10, -2.74, 1.10)),  # Locked on burning Real Brain (`On Fire!`)
+        (292, (-0.25, -2.50, -0.40)), # Following burning Real Brain sinking beneath the cage!
+        (345, ( 0.14, -1.95, -1.55)), # Looking down past front rail (catches Lao Chen's outstretched hand + Real Brain!)
+        (366, ( 0.10, -2.05, -2.25)), # Tracking Grenade #2 dropping from Lao Chen's gloved hand!
+        (394, ( 0.05, -2.22, -3.40)), # Locked straight on Grenade #2 detonating in Real Brain's heart!
+        (450, ( 0.06, -2.42, -9.20)), # Watching burning Real Brain knocked deep down the crimson abyss!
+        (486, ( 0.02, -2.42, -8.80)), # Real Brain stops & starts surging back UP!
+        (540, (-0.28, -2.35, -1.80)), # Tilting gaze rapidly UP tracking raging burning boss!
+        (586, (-0.06, -2.25,  1.72)), # Back to full 2x2 Square wide view as all 4 corners tighten!
+        (645, ( 0.00, -2.20,  1.76)),
+    ]
+
+    raw_pov = [eval_catmull_path(pov_keys, fr) for fr in range(1, 646)]
+    raw_aim = [eval_catmull_path(aim_keys, fr) for fr in range(1, 646)]
+    # 2nd-order Cinema Spring-Damper for silky human helmet-cam inertia (zero robotic snaps, zero hard cuts!)
+    smooth_pov = spring_damper_vec3(raw_pov, dt=1.0 / 30.0, freq_hz=2.1, zeta=0.86)
+    smooth_aim = spring_damper_vec3(raw_aim, dt=1.0 / 30.0, freq_hz=2.5, zeta=0.82)
+
+    for idx_f, fr in enumerate(range(1, 646)):
+        p = smooth_pov[idx_f].copy()
+        a = smooth_aim[idx_f].copy()
         roll_deg, pitch_deg, yaw_deg = 0.0, 0.0, 0.0
-        vib_z = 0.008 * math.sin(fr * 1.9)
-        roll_deg += 0.42 * math.sin(fr * 2.1)
 
-        if fr <= 87:
-            # S04a: Wide interior 2x2 SQUARE reveal — all 4 corners 100% visible inside cage window + standing Lao Chen on left!
-            lens = 19.0
-            u_a = (fr - 1) / 86.0
-            px = lerp(-0.18, -0.14, u_a)
-            py = lerp( 0.92,  0.86, u_a)
-            pz = 1.54 + vib_z
-            ax = 0.12 * math.sin(u_a * math.pi * 1.4) * smoothstep((fr - 18) / 18.0)
-            ay = -2.80
-            az = lerp(1.72, 1.84, smoothstep((fr - 12) / 24.0))
-            if 26 <= fr <= 44:
-                sh = math.exp(-((fr - 33.0) / 5.0) ** 2)
-                roll_deg += 2.2 * sh * math.sin(fr * 11.0)
-        elif fr <= 305:
-            # S04b: Clean unobstructed Over-Shoulder on standing Lao Chen!
-            lens = 24.0
-            if fr < 140:
-                # Shifted slightly right (-X) and higher (Z=1.64) so Lao Chen sits cleanly bottom-right/mid-right
-                # while his Flare Gun, Flare #1 trajectory, Bottom-Left Ghost, AND burning rock wall are 100% UNOBSTRUCTED!
-                u_1 = smoothstep((fr - 88) / 12.0)
-                px = lerp(-0.56, -0.62, u_1)
-                py = lerp( 0.22,  0.16, u_1)
-                pz = 1.64 + vib_z
-                ax = lerp(0.85, 1.42, u_1)
-                ay = lerp(-2.78, -3.15, u_1)
-                az = lerp(1.22, 1.18, u_1)
-            else:
-                # Swings cleanly over Lao Chen's right shoulder onto Bottom-Right Real Brain (exact framing like s04_v2_05!)
-                u_2 = smoothstep((fr - 140) / 20.0)
-                px = lerp(-0.62,  0.04, u_2)
-                py = lerp( 0.16,  0.50, u_2)
-                pz = lerp( 1.64,  1.60, u_2) + vib_z
-                ax = lerp( 1.42, -1.16, u_2)
-                ay = lerp(-3.15, -2.74, u_2)
-                az = lerp( 1.18,  1.12, u_2)
-                if fr > 242:
-                    u_sink = smoothstep((fr - 242) / 63.0)
-                    ax = lerp(-1.16, -0.25, u_sink)
-                    az = lerp( 1.12, -0.75, u_sink)
-            for f_kick in (104, 168):
-                if f_kick <= fr <= f_kick + 8:
-                    sh = math.exp(-((fr - f_kick - 1.0) / 2.6) ** 2)
-                    pitch_deg += 2.6 * sh
-                    roll_deg += 1.8 * sh * math.sin(fr * 15.0)
-        elif fr <= 480:
-            # S04c: Steep top-down over front steel rail watching ONLY Lao Chen's gloved hand drop Grenade #2 -> BOOM!
-            lens = 24.0
-            u_c = (fr - 306) / 174.0
-            px = lerp(-0.18, -0.10, u_c)
-            py = lerp(-1.30, -1.36, u_c)
-            pz = 2.04 + vib_z
-            if fr < 394:
-                u_d = smoothstep((fr - 358) / 36.0)
-                ax = lerp(0.22, 0.05, u_d)
-                ay = lerp(-1.65, -2.22, u_d)
-                az = lerp(-0.35, -3.40, u_d)
-            else:
-                u_k = smoothstep((fr - 394) / 55.0)
-                ax = 0.06
-                ay = -2.42
-                az = lerp(-3.40, -9.80, u_k)
-            if 394 <= fr <= 416:
-                sh = math.exp(-((fr - 395.5) / 5.0) ** 2)
-                roll_deg += 8.2 * sh * math.sin(fr * 19.0)
-                pitch_deg += 5.0 * sh * math.cos(fr * 23.0)
-                pz += 0.055 * sh * math.sin(fr * 29.0)
-        else:
-            # S04d: Wide interior 20mm catching burning Real Brain surging up + ALL 4 SQUARE CORNERS solidifying & tightening!
-            lens = 20.0
-            u_d = (fr - 481) / 164.0
-            px = lerp(-0.20, -0.16, u_d)
-            py = lerp( 0.74,  0.92, u_d)
-            pz = 1.54 + vib_z
-            u_rise = smoothstep((fr - 485) / 88.0)
-            ax = lerp(-0.18, 0.00, u_rise)
-            ay = -2.25
-            az = lerp(-3.60, 1.76, u_rise)
-            if fr > 560:
-                tr_w = smoothstep((fr - 560) / 60.0)
-                roll_deg += 1.6 * tr_w * math.sin(fr * 1.4)
+        # Continuous high-speed elevator cable vibration
+        p.z += 0.007 * math.sin(fr * 1.9)
+        roll_deg += 0.40 * math.sin(fr * 2.1)
 
-        cam.data.lens = lens
+        # Organic footstep bob when walking forward to elevator edge (`f=265..345`) & backpedaling (`f=480..560`)!
+        walk_fwd = smoothstep((fr - 265) / 14.0) * (1.0 - smoothstep((fr - 332) / 14.0))
+        walk_bwd = smoothstep((fr - 480) / 12.0) * (1.0 - smoothstep((fr - 552) / 14.0))
+        walk_w = max(walk_fwd, walk_bwd)
+        if walk_w > 0.001:
+            t_s = fr / 30.0
+            step_freq = 2.3 if walk_fwd > walk_bwd else 2.8
+            p.z += 0.024 * walk_w * abs(math.sin(t_s * step_freq * math.pi))
+            p.x += 0.014 * walk_w * math.sin(t_s * step_freq * math.pi)
+            roll_deg += 1.15 * walk_w * math.sin(t_s * step_freq * math.pi)
+
+        # Startled shock tremor when 4 square brains burst through walls (`f=26..44`)
+        if 26 <= fr <= 44:
+            sh = math.exp(-((fr - 33.0) / 5.0) ** 2)
+            roll_deg += 2.2 * sh * math.sin(fr * 11.0)
+            pitch_deg += 1.4 * sh * math.cos(fr * 13.0)
+
+        # Subtle acoustic kick on Flare #1 (f=104) & Flare #2 (f=168)
+        for f_kick in (104, 168):
+            if f_kick <= fr <= f_kick + 8:
+                sh = math.exp(-((fr - f_kick - 1.0) / 2.6) ** 2)
+                pitch_deg += 2.2 * sh
+                roll_deg += 1.5 * sh * math.sin(fr * 15.0)
+
+        # Violent Grenade #2 blast shockwave shake (`f=394..416`)
+        if 394 <= fr <= 416:
+            sh = math.exp(-((fr - 395.5) / 5.0) ** 2)
+            roll_deg += 8.0 * sh * math.sin(fr * 19.0)
+            pitch_deg += 4.8 * sh * math.cos(fr * 23.0)
+            p.z += 0.055 * sh * math.sin(fr * 29.0)
+
+        # Rising dread tremor as all 4 solidified corners close in (`f=565..645`)
+        if fr > 565:
+            tr_w = smoothstep((fr - 565) / 55.0)
+            roll_deg += 1.5 * tr_w * math.sin(fr * 1.4)
+
+        # Hard clamp POV cleanly within bar plane (`Y >= -1.22` only when leaning head to bar gap!)
+        p.x = max(-1.02, min(1.02, p.x))
+        p.y = max(-1.22, min(1.02, p.y))
+
+        # Single continuous helmet-cam focal length (`19.5mm` constant — 100% genuine one-take realism!)
+        cam.data.lens = 19.5
         cam.data.keyframe_insert(data_path="lens", frame=fr)
-        rig.location = (px, py, pz)
-        aim.location = (ax, ay, az)
+        rig.location = p
+        aim.location = a
         cam.rotation_euler = (math.radians(pitch_deg), math.radians(yaw_deg), math.radians(roll_deg))
         rig.keyframe_insert(data_path="location", frame=fr)
         aim.keyframe_insert(data_path="location", frame=fr)
