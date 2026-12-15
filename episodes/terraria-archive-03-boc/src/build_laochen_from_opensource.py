@@ -45,8 +45,10 @@ TEX_UI_DIR = os.path.join(EP_DIR, "assets", "textures", "ep03_ui")
 TEX_CHAR_DIR = os.path.join(EP_DIR, "assets", "laochen", "textures")
 PREVIEW_DIR = os.path.join(EP_DIR, "previews")
 
-OUT_RIG_BLEND = os.path.join(EP_DIR, "laochen_containment_rig.blend")
-OUT_ACTIONS_BLEND = os.path.join(EP_DIR, "laochen_actions_showcase.blend")
+MODELS_DIR = os.path.join(EP_DIR, "models")
+os.makedirs(MODELS_DIR, exist_ok=True)
+OUT_RIG_BLEND = os.path.join(MODELS_DIR, "laochen_containment_rig.blend")
+OUT_ACTIONS_BLEND = os.path.join(MODELS_DIR, "laochen_actions_showcase.blend")
 
 os.makedirs(TEX_CHAR_DIR, exist_ok=True)
 os.makedirs(PREVIEW_DIR, exist_ok=True)
@@ -86,7 +88,8 @@ def ensure_opensource_assets():
             return
         print(f"  [AUTO-DOWNLOAD] {os.path.basename(dst)} <- {url}")
         try:
-            r = subprocess.run(["curl.exe", "-L", "-sS", "--retry", "3", url, "-o", dst], check=False)
+            curl_cmd = "curl.exe" if os.name == "nt" else "curl"
+            r = subprocess.run([curl_cmd, "-L", "-sS", "--retry", "3", url, "-o", dst], check=False)
             if r.returncode == 0 and os.path.exists(dst) and os.path.getsize(dst) >= min_bytes:
                 return
         except Exception:
@@ -660,12 +663,12 @@ def build_laochen_character_from_raw(col_char):
                             world_location=(p_larm.x + 0.035, p_larm.y - 0.036, p_larm.z + 0.032),
                             world_euler_deg=(30.0, -14.0, 16.0))
 
-    # 4. Palm-Cavity Weapon Sockets (Flare gun +Y barrel -> world -X out past knuckles, +Z top -> world -Y thumb side!)
+    # 4. Palm-Cavity Weapon Sockets (Grip tucked into clenched palm, barrel pitched forward-level along aiming line!)
     r_mid = (arm.matrix_world @ arm.pose.bones["mixamorig:RightHandMiddle1"].matrix).translation
     hand_fg = lcp.build_double_flare_gun(col_char, "LaoChen_Hand_FlareGun")
     attach_to_bone_child_of(hand_fg, arm, "mixamorig:RightHand",
-                            world_location=(r_mid.x - 0.042, r_mid.y - 0.048, r_mid.z - 0.025),
-                            world_euler_deg=(0.0, -90.0, 90.0))
+                            world_location=(r_mid.x - 0.016, r_mid.y - 0.022, r_mid.z - 0.032),
+                            world_euler_deg=(0.0, -90.0, 68.0))
 
     hand_gr = lcp.build_frag_grenade(col_char, "LaoChen_Hand_Grenade")
     attach_to_bone_child_of(hand_gr, arm, "mixamorig:RightHand",

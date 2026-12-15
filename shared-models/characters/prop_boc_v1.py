@@ -50,7 +50,9 @@ else:
         EP_DIR = _THIS_DIR
 
 BOC_TEX_DIR = os.path.join(EP_DIR, "assets", "textures", "boc_custom")
-OUT_SHOWCASE_BLEND = os.path.join(EP_DIR, "boc_showcase.blend")
+MODELS_DIR = os.path.join(EP_DIR, "models")
+os.makedirs(MODELS_DIR, exist_ok=True)
+OUT_SHOWCASE_BLEND = os.path.join(MODELS_DIR, "boc_showcase.blend")
 PREVIEW_DIR = os.path.join(EP_DIR, "previews")
 os.makedirs(BOC_TEX_DIR, exist_ok=True)
 os.makedirs(PREVIEW_DIR, exist_ok=True)
@@ -847,15 +849,16 @@ def make_boc_arterial_flesh_mat(name="BoC_ArterialFlesh_Mat", base_dark="#180204
     ao.inputs["Distance"].default_value = 0.26
 
     n_fib = nt.nodes.new("ShaderNodeTexNoise")
-    n_fib.inputs["Scale"].default_value = 11.5
-    n_fib.inputs["Detail"].default_value = 12.0
-    n_fib.inputs["Roughness"].default_value = 0.78
-    n_fib.inputs["Distortion"].default_value = 2.8
+    n_fib.inputs["Scale"].default_value = 7.2
+    n_fib.inputs["Detail"].default_value = 6.0
+    n_fib.inputs["Roughness"].default_value = 0.56
+    n_fib.inputs["Distortion"].default_value = 2.4
     nt.links.new(tc.outputs["Object"], n_fib.inputs["Vector"])
 
     n_pore = nt.nodes.new("ShaderNodeTexNoise")
-    n_pore.inputs["Scale"].default_value = 42.0
-    n_pore.inputs["Detail"].default_value = 10.0
+    n_pore.inputs["Scale"].default_value = 18.0
+    n_pore.inputs["Detail"].default_value = 5.0
+    n_pore.inputs["Roughness"].default_value = 0.50
     nt.links.new(tc.outputs["Object"], n_pore.inputs["Vector"])
 
     ao_m = nt.nodes.new("ShaderNodeMapRange"); ao_m.clamp = True
@@ -876,20 +879,20 @@ def make_boc_arterial_flesh_mat(name="BoC_ArterialFlesh_Mat", base_dark="#180204
     nt.links.new(mix_f.outputs["Value"], cr.inputs["Fac"])
     nt.links.new(cr.outputs["Color"], bsdf.inputs["Base Color"])
 
-    bsdf.inputs["Specular IOR Level"].default_value = 0.30
+    bsdf.inputs["Specular IOR Level"].default_value = 0.46
     r_map = nt.nodes.new("ShaderNodeMapRange"); r_map.clamp = True
     r_map.inputs["From Min"].default_value = 0.24; r_map.inputs["From Max"].default_value = 0.78
-    r_map.inputs["To Min"].default_value = rough_min; r_map.inputs["To Max"].default_value = rough_max
+    r_map.inputs["To Min"].default_value = max(0.14, rough_min * 0.75); r_map.inputs["To Max"].default_value = max(0.28, rough_max * 0.78)
     nt.links.new(n_fib.outputs["Fac"], r_map.inputs["Value"])
     nt.links.new(r_map.outputs["Result"], bsdf.inputs["Roughness"])
 
     if "Coat Weight" in bsdf.inputs:
         c_map = nt.nodes.new("ShaderNodeMapRange"); c_map.clamp = True
-        c_map.inputs["From Min"].default_value = 0.40; c_map.inputs["From Max"].default_value = 0.80
-        c_map.inputs["To Min"].default_value = 0.08; c_map.inputs["To Max"].default_value = 0.36
+        c_map.inputs["From Min"].default_value = 0.35; c_map.inputs["From Max"].default_value = 0.80
+        c_map.inputs["To Min"].default_value = 0.38; c_map.inputs["To Max"].default_value = 0.78
         nt.links.new(n_pore.outputs["Fac"], c_map.inputs["Value"])
         nt.links.new(c_map.outputs["Result"], bsdf.inputs["Coat Weight"])
-        bsdf.inputs["Coat Roughness"].default_value = 0.22
+        bsdf.inputs["Coat Roughness"].default_value = 0.08
 
     if "Subsurface Weight" in bsdf.inputs:
         bsdf.inputs["Subsurface Weight"].default_value = sss_wt
@@ -905,10 +908,10 @@ def make_boc_arterial_flesh_mat(name="BoC_ArterialFlesh_Mat", base_dark="#180204
         nt.links.new(val_hg.outputs[0], bsdf.inputs["Emission Strength"])
 
     b1 = nt.nodes.new("ShaderNodeBump")
-    b1.inputs["Strength"].default_value = 0.78; b1.inputs["Distance"].default_value = 0.016
+    b1.inputs["Strength"].default_value = 0.42; b1.inputs["Distance"].default_value = 0.012
     nt.links.new(n_fib.outputs["Fac"], b1.inputs["Height"])
     b2 = nt.nodes.new("ShaderNodeBump")
-    b2.inputs["Strength"].default_value = 0.36; b2.inputs["Distance"].default_value = 0.006
+    b2.inputs["Strength"].default_value = 0.14; b2.inputs["Distance"].default_value = 0.004
     nt.links.new(n_pore.outputs["Fac"], b2.inputs["Height"])
     nt.links.new(b1.outputs["Normal"], b2.inputs["Normal"])
     nt.links.new(b2.outputs["Normal"], bsdf.inputs["Normal"])
@@ -1175,17 +1178,17 @@ def _build_cerebral_hemisphere_mesh(name, side, phase=1, mat=None, seed=101):
         ez = (pos[:, 2] - 0.04) / 0.64
         r_ell = np.sqrt(ex * ex + ez * ez) + 0.11 * cav_n
 
-        front_wt = np_smoothstep(0.42, -0.08, pos[:, 1])
-        inside_cav = np_smoothstep(1.06, 0.62, r_ell) * front_wt
-        lip_ring = np.exp(-((r_ell - 1.00) / 0.12) ** 2) * front_wt
+        front_wt = np_smoothstep(0.46, -0.10, pos[:, 1])
+        inside_cav = np_smoothstep(1.14, 0.56, r_ell) * front_wt
+        lip_ring = np.exp(-((r_ell - 1.00) / 0.16) ** 2) * front_wt
 
-        pos[:, 1] += inside_cav * (0.68 + 0.10 * cav_n)
-        pos[:, 0] += side * inside_cav * 0.24
-        pos[:, 1] -= lip_ring * (0.055 + 0.022 * cav_n)
+        pos[:, 1] += inside_cav * (0.64 + 0.07 * cav_n)
+        pos[:, 0] += side * inside_cav * 0.22
+        pos[:, 1] -= lip_ring * (0.045 + 0.016 * cav_n)
 
-        torn_mask = np.clip(np_smoothstep(1.04, 0.74, r_ell) * np_smoothstep(0.40, -0.04, pos[:, 1]), 0.0, 1.0)
-        shred = 0.5 + 0.5 * np_fbm3(pos, scale=8.2, octaves=3, seed_off=(9.2, 1.1, -3.4))
-        g_comb = g_comb * (1.0 - 0.80 * torn_mask) + shred * (0.80 * torn_mask)
+        torn_mask = np.clip(np_smoothstep(1.08, 0.70, r_ell) * np_smoothstep(0.42, -0.06, pos[:, 1]), 0.0, 1.0)
+        shred = 0.5 + 0.5 * np_fbm3(pos, scale=5.0, octaves=2, seed_off=(9.2, 1.1, -3.4))
+        g_comb = g_comb * (1.0 - 0.50 * torn_mask) + shred * (0.50 * torn_mask)
 
     # --- PLUMP HALF-CYLINDER GYRI DOME + TANGENT SULCUS PINCH ---
     normals = _compute_vertex_normals(pos, faces)
@@ -1220,6 +1223,13 @@ def _build_cerebral_hemisphere_mesh(name, side, phase=1, mat=None, seed=101):
     for ax in range(3):
         avg_c = np.bincount(u6, weights=pos[v6, ax], minlength=len(verts)) / d6
         pos[:, ax] = pos[:, ax] + 0.24 * (avg_c - pos[:, ax])
+    # 2 extra targeted Laplacian relaxation passes along Phase 2 split rim to eliminate inner seam triangle jaggies!
+    if phase == 2:
+        rim_relax = np.clip(torn_mask * 0.65 + lip_ring * 0.55, 0.0, 0.65)
+        for _ in range(2):
+            for ax in range(3):
+                avg_c = np.bincount(u6, weights=pos[v6, ax], minlength=len(verts)) / d6
+                pos[:, ax] = pos[:, ax] + rim_relax * (avg_c - pos[:, ax])
 
     # Create Blender Mesh + Float ColorAttribute `Brain_Mask`
     me = bpy.data.meshes.new(name)
@@ -2431,7 +2441,7 @@ def configure_ui(scene):
 
 def build_standalone_creeper_showcase():
     """Save dedicated standalone `creeper_showcase.blend` for close-up Creeper (小眼睛) inspection."""
-    out_creeper_blend = os.path.join(EP_DIR, "creeper_showcase.blend")
+    out_creeper_blend = os.path.join(MODELS_DIR, "creeper_showcase.blend")
     bpy.ops.wm.read_factory_settings(use_empty=False)
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)

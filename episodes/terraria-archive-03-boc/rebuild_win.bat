@@ -63,7 +63,7 @@ echo [1/4] 重建 Boss (克苏鲁之脑 P1/P2/Ghost) 与 小眼睛 (Creeper)...
 "!BLENDER_EXE!" --background --python "%~dp0src\prop_boc_v1.py" -- %EXTRA_ARGS%
 if !errorlevel! neq 0 goto :FAIL
 copy /Y "%~dp0src\prop_boc_v1.py" "%~dp0..\..\shared-models\characters\prop_boc_v1.py" >nul
-copy /Y "%~dp0boc_showcase.blend" "%~dp0..\..\shared-models\blends\asset_boc_v1_showcase.blend" >nul
+copy /Y "%~dp0models\boc_showcase.blend" "%~dp0..\..\shared-models\blends\asset_boc_v1_showcase.blend" >nul
 if "!MODE!"=="BOSS" goto :DONE
 
 :BUILD_CHAR

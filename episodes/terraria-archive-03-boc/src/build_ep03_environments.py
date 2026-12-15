@@ -29,9 +29,11 @@ REPO_ROOT = os.path.dirname(os.path.dirname(EP_DIR))
 TEX_SHARED = os.path.join(REPO_ROOT, "episodes", "terraria-archive-02-eow", "textures_shared")
 PREVIEW_DIR = os.path.join(EP_DIR, "previews")
 
-OUT_CAVERN = os.path.join(EP_DIR, "master_crimson_cavern_v1.blend")
-OUT_SHAFT = os.path.join(EP_DIR, "master_elevator_shaft_v1.blend")
-OUT_SURFACE = os.path.join(EP_DIR, "master_surface_headframe_v1.blend")
+MODELS_DIR = os.path.join(EP_DIR, "models")
+os.makedirs(MODELS_DIR, exist_ok=True)
+OUT_CAVERN = os.path.join(MODELS_DIR, "master_crimson_cavern_v1.blend")
+OUT_SHAFT = os.path.join(MODELS_DIR, "master_elevator_shaft_v1.blend")
+OUT_SURFACE = os.path.join(MODELS_DIR, "master_surface_headframe_v1.blend")
 
 
 # ---------------------------------------------------------------------------
@@ -771,29 +773,28 @@ def build_scene_a_crimson_cavern(skip_render=False):
         col_geo.objects.link(st)
         st.location = (sx, sy, sz_top + 0.15)
 
-    # 4. S01 Environmental Storytelling: 2 Shattered Alcoves + 22 Glowing Red Shards along Sprint Corridor!
-    h1 = lcp.build_crimson_heart_shattered(col_story, "S01_Alcove01_ShatteredHeart", loc=(-1.85, -7.8, 1.42))
+    # 4. S01 Environmental Storytelling: 2 Shattered Alcoves recessed deeper into fleshy rock wall + 22 dark obsidian-crimson shards
+    h1 = lcp.build_crimson_heart_shattered(col_story, "S01_Alcove01_ShatteredHeart", loc=(-2.22, -7.8, 1.38))
     h1.rotation_euler = (0, 0, math.radians(-78))
-    h2 = lcp.build_crimson_heart_shattered(col_story, "S01_Alcove02_ShatteredHeart", loc=( 1.92, -2.2, 1.50))
+    h2 = lcp.build_crimson_heart_shattered(col_story, "S01_Alcove02_ShatteredHeart", loc=( 2.26, -2.2, 1.46))
     h2.rotation_euler = (0, 0, math.radians(82))
 
     for i in range(22):
         py = -11.2 + i * 0.78 + rng.uniform(-0.25, 0.25)
         px = rng.uniform(-1.35, 1.35)
-        sc = rng.uniform(0.55, 1.35)
+        sc = rng.uniform(0.55, 1.25)
         lcp.build_crimson_shard(col_story, f"S01_SprintShard_{i:02d}", seed=100 + i,
-                                loc=(px, py, 0.04 * sc),
-                                rot=(rng.uniform(0, 3), rng.uniform(0, 3), rng.uniform(0, 6)), scale=sc)
+                                loc=(px, py, 0.022 * sc),
+                                rot=(rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4), rng.uniform(0, 6)), scale=sc)
 
-    # 5. 3rd Freshly Ruptured Crimson Heart (left-side chamber entry alcove -> clears main chamber sightline!)
-    #    + Lao Zhao's Crime Scene directly below it!
-    h3 = lcp.build_crimson_heart_shattered(col_story, "S01_Alcove03_FreshShatteredHeart", loc=(-2.35, 5.65, 1.32))
+    # 5. 3rd Freshly Ruptured Crimson Heart (recessed into left chamber alcove wall) + Lao Zhao's Crime Scene directly below it!
+    h3 = lcp.build_crimson_heart_shattered(col_story, "S01_Alcove03_FreshShatteredHeart", loc=(-2.48, 5.75, 1.30))
     h3.rotation_euler = (math.radians(-6), 0, math.radians(-42))
     for i in range(9):
         ang = rng.uniform(0, math.tau); r = rng.uniform(0.35, 1.40)
         lcp.build_crimson_shard(col_story, f"S01_Heart3_Shard_{i:02d}", seed=300 + i,
-                                loc=(-1.95 + math.cos(ang) * r, 5.15 + math.sin(ang) * r, 0.04),
-                                rot=(rng.uniform(0, 3), rng.uniform(0, 3), rng.uniform(0, 6)), scale=rng.uniform(0.65, 1.35))
+                                loc=(-1.95 + math.cos(ang) * r, 5.15 + math.sin(ang) * r, 0.022),
+                                rot=(rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4), rng.uniform(0, 6)), scale=rng.uniform(0.60, 1.25))
 
     lcp.build_cracked_yellow_hardhat(col_story, "S01_LaoZhao_FallenHardHat",
                                      loc=(-1.15, 4.75, 0.14), rot=(math.radians(52), math.radians(-18), math.radians(24)), lamp_energy=240.0)
@@ -1112,18 +1113,51 @@ def build_scene_c_surface_headframe(skip_render=False):
     val_spread.outputs[0].default_value = 0.78; val_spread.outputs[0].keyframe_insert("default_value", frame=110)
     val_spread.outputs[0].default_value = 1.00; val_spread.outputs[0].keyframe_insert("default_value", frame=150)
 
-    # 5. Final Twist Hero Props: 3 Twitching Tissue Samples sitting cleanly ON the wet concrete ramp outside cage!
-    sample_locs = [(0.16, -1.48, 0.012), (-0.16, -1.62, 0.008), (0.45, -1.66, 0.006)]
+    # 5. Final Twist Hero Props: 3 Twitching Tissue Samples + Seamless Radial-Faded Wet Dark-Ichor Contact Pools!
+    mat_ooze = bpy.data.materials.new("EP03_SampleIchorPool_Mat")
+    nt_o = mat_ooze.node_tree
+    bsdf_o = lcp.get_bsdf(nt_o)
+    bsdf_o.inputs["Base Color"].default_value = lcp.hex_rgba("#120103")
+    bsdf_o.inputs["Roughness"].default_value = 0.04
+    bsdf_o.inputs["Specular IOR Level"].default_value = 0.72
+    if "Coat Weight" in bsdf_o.inputs:
+        bsdf_o.inputs["Coat Weight"].default_value = 1.0
+        bsdf_o.inputs["Coat Roughness"].default_value = 0.03
+    tc_o = nt_o.nodes.new("ShaderNodeTexCoord")
+    len_o = nt_o.nodes.new("ShaderNodeVectorMath"); len_o.operation = 'LENGTH'
+    nt_o.links.new(tc_o.outputs["Object"], len_o.inputs[0])
+    nz_o = nt_o.nodes.new("ShaderNodeTexNoise")
+    nz_o.inputs["Scale"].default_value = 9.0; nz_o.inputs["Detail"].default_value = 6.0; nz_o.inputs["Distortion"].default_value = 1.6
+    nt_o.links.new(tc_o.outputs["Object"], nz_o.inputs["Vector"])
+    m_nz = nt_o.nodes.new("ShaderNodeMath"); m_nz.operation = 'MULTIPLY_ADD'; m_nz.inputs[1].default_value = 0.065; m_nz.inputs[2].default_value = -0.032
+    nt_o.links.new(nz_o.outputs["Fac"], m_nz.inputs[0])
+    add_r = nt_o.nodes.new("ShaderNodeMath"); add_r.operation = 'ADD'
+    nt_o.links.new(len_o.outputs["Value"], add_r.inputs[0]); nt_o.links.new(m_nz.outputs["Value"], add_r.inputs[1])
+    cr_a = nt_o.nodes.new("ShaderNodeValToRGB")
+    cr_a.color_ramp.elements[0].position = 0.11; cr_a.color_ramp.elements[0].color = (0.88, 0.88, 0.88, 1.0)
+    cr_a.color_ramp.elements[1].position = 0.24; cr_a.color_ramp.elements[1].color = (0.0, 0.0, 0.0, 1.0)
+    nt_o.links.new(add_r.outputs["Value"], cr_a.inputs["Fac"])
+    nt_o.links.new(cr_a.outputs["Color"], bsdf_o.inputs["Alpha"])
+    if hasattr(mat_ooze, "surface_render_method"):
+        mat_ooze.surface_render_method = 'BLENDED'
+
+    sample_locs = [(0.16, -1.48, 0.002), (-0.16, -1.62, 0.002), (0.45, -1.66, 0.002)]
     for si, sl in enumerate(sample_locs):
-        sc_b = 1.15 - si * 0.08
+        sc_b = 1.12 - si * 0.07
         ts = lcp.build_tissue_sample(col_twist, f"S05_TissueSample_{si + 1:02d}", seed=70 + si * 7, loc=sl, scale=sc_b)
         for fr in range(1, 152, 8):
             p = 1.0 + 0.07 * math.sin(fr * 0.42 + si * 1.9)
             ts.scale = (sc_b * p, sc_b * p, sc_b * (2.0 - p))
             ts.keyframe_insert(data_path="scale", frame=fr)
+        # Smooth radial-alpha faded wet ichor puddle mesh (zero hard polygon edge!)
+        bpy.ops.mesh.primitive_circle_add(vertices=48, radius=0.26 * sc_b, fill_type='TRIFAN', location=(sl[0], sl[1], 0.003))
+        po = bpy.context.active_object
+        po.name = f"S05_IchorPool_{si + 1:02d}"
+        po.data.materials.append(mat_ooze)
+        lcp.link_exclusive(po, col_twist)
 
     ld_ts = bpy.data.lights.new("Lit_Samples_CrimsonPulse", type='POINT')
-    ld_ts.energy = 28.0; ld_ts.color = (1.0, 0.18, 0.10); ld_ts.shadow_soft_size = 0.30
+    ld_ts.energy = 14.0; ld_ts.color = (0.95, 0.12, 0.07); ld_ts.shadow_soft_size = 0.28
     lo_ts = bpy.data.objects.new("Lit_Samples_CrimsonPulse", ld_ts)
     col_lit.objects.link(lo_ts); lo_ts.location = (0.16, -1.55, 0.32)
 

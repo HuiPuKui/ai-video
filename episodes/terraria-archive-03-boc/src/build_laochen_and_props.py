@@ -36,8 +36,10 @@ REPO_ROOT = os.path.dirname(os.path.dirname(EP_DIR))
 EP02_SHOT06_BLEND = os.path.join(REPO_ROOT, "episodes", "terraria-archive-02-eow", "shots", "shot06_run_split_blockade.blend")
 UI_TEX_DIR = os.path.join(EP_DIR, "assets", "textures", "ep03_ui")
 PREVIEW_DIR = os.path.join(EP_DIR, "previews")
-OUT_LAOCHEN_BLEND = os.path.join(EP_DIR, "laochen_containment_rig.blend")
-OUT_PROPS_BLEND = os.path.join(EP_DIR, "ep03_props_showcase.blend")
+MODELS_DIR = os.path.join(EP_DIR, "models")
+os.makedirs(MODELS_DIR, exist_ok=True)
+OUT_LAOCHEN_BLEND = os.path.join(MODELS_DIR, "laochen_containment_rig.blend")
+OUT_PROPS_BLEND = os.path.join(MODELS_DIR, "ep03_props_showcase.blend")
 
 os.makedirs(UI_TEX_DIR, exist_ok=True)
 os.makedirs(PREVIEW_DIR, exist_ok=True)
@@ -332,7 +334,7 @@ def build_burning_flare(col, name="Prop_BurningFlare", parent=None, loc=(0, 0, 0
     return root
 
 
-def _make_crimson_heart_mat(name="CrimsonHeart_Organ_Mat", glow_str=1.65):
+def _make_crimson_heart_mat(name="CrimsonHeart_Organ_Mat", glow_str=1.25):
     if name in bpy.data.materials:
         return bpy.data.materials[name]
     mat = bpy.data.materials.new(name)
@@ -340,30 +342,140 @@ def _make_crimson_heart_mat(name="CrimsonHeart_Organ_Mat", glow_str=1.65):
     bsdf = get_bsdf(nt)
     tc = nt.nodes.new("ShaderNodeTexCoord")
     n1 = nt.nodes.new("ShaderNodeTexNoise")
-    n1.inputs["Scale"].default_value = 6.5; n1.inputs["Detail"].default_value = 10.0; n1.inputs["Distortion"].default_value = 2.4
+    n1.inputs["Scale"].default_value = 5.8; n1.inputs["Detail"].default_value = 8.0; n1.inputs["Roughness"].default_value = 0.62; n1.inputs["Distortion"].default_value = 2.2
     nt.links.new(tc.outputs["Object"], n1.inputs["Vector"])
     cr = nt.nodes.new("ShaderNodeValToRGB")
-    cr.color_ramp.elements[0].position = 0.22; cr.color_ramp.elements[0].color = hex_rgba("#240305")
-    e1 = cr.color_ramp.elements.new(0.58); e1.color = hex_rgba("#7D0F18")
-    cr.color_ramp.elements[2].position = 0.88; cr.color_ramp.elements[2].color = hex_rgba("#C82C22")
+    cr.color_ramp.elements[0].position = 0.20; cr.color_ramp.elements[0].color = hex_rgba("#160204")
+    e1 = cr.color_ramp.elements.new(0.56); e1.color = hex_rgba("#5C080E")
+    cr.color_ramp.elements[2].position = 0.88; cr.color_ramp.elements[2].color = hex_rgba("#9E1618")
     nt.links.new(n1.outputs["Fac"], cr.inputs["Fac"])
     nt.links.new(cr.outputs["Color"], bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.30
-    bsdf.inputs["Specular IOR Level"].default_value = 0.36
+    rm = nt.nodes.new("ShaderNodeMapRange"); rm.clamp = True
+    rm.inputs["From Min"].default_value = 0.25; rm.inputs["From Max"].default_value = 0.80
+    rm.inputs["To Min"].default_value = 0.16; rm.inputs["To Max"].default_value = 0.34
+    nt.links.new(n1.outputs["Fac"], rm.inputs["Value"])
+    nt.links.new(rm.outputs["Result"], bsdf.inputs["Roughness"])
+    bsdf.inputs["Specular IOR Level"].default_value = 0.48
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = 0.78
+        bsdf.inputs["Coat Roughness"].default_value = 0.12
     if "Subsurface Weight" in bsdf.inputs:
-        bsdf.inputs["Subsurface Weight"].default_value = 0.42
-        bsdf.inputs["Subsurface Scale"].default_value = 0.055
-        bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.18, 0.08)
-    # Warm amber-crimson bioluminescent heartbeat core (reads clearly on 40% mobile screens!)
+        bsdf.inputs["Subsurface Weight"].default_value = 0.38
+        bsdf.inputs["Subsurface Scale"].default_value = 0.045
+        bsdf.inputs["Subsurface Radius"].default_value = (0.95, 0.12, 0.06)
+    # Deep vein-localized crimson-amber bioluminescence (zero neon orange wash!)
     cr_e = nt.nodes.new("ShaderNodeValToRGB")
-    cr_e.color_ramp.elements[0].position = 0.32; cr_e.color_ramp.elements[0].color = hex_rgba("#4A0406")
-    cr_e.color_ramp.elements[1].position = 0.78; cr_e.color_ramp.elements[1].color = hex_rgba("#FF4B1E")
+    cr_e.color_ramp.elements[0].position = 0.52; cr_e.color_ramp.elements[0].color = hex_rgba("#0E0102")
+    e_em = cr_e.color_ramp.elements.new(0.76); e_em.color = hex_rgba("#A8170C")
+    cr_e.color_ramp.elements[2].position = 0.94; cr_e.color_ramp.elements[2].color = hex_rgba("#E83814")
     nt.links.new(n1.outputs["Fac"], cr_e.inputs["Fac"])
     nt.links.new(cr_e.outputs["Color"], bsdf.inputs["Emission Color"])
     val_g = nt.nodes.new("ShaderNodeValue")
     val_g.name = "Heart_Glow"; val_g.label = "Heart_Glow"; val_g.outputs[0].default_value = glow_str
     nt.links.new(val_g.outputs[0], bsdf.inputs["Emission Strength"])
-    bp = nt.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.65; bp.inputs["Distance"].default_value = 0.018
+    bp = nt.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.52; bp.inputs["Distance"].default_value = 0.015
+    nt.links.new(n1.outputs["Fac"], bp.inputs["Height"])
+    nt.links.new(bp.outputs["Normal"], bsdf.inputs["Normal"])
+    return mat
+
+
+def _make_ruptured_core_mat(name="CrimsonHeart_RuptureCore_Mat"):
+    """Wet clotted dark-crimson ruptured inner heart core with deep arterial ember glow (zero blown-out white!)."""
+    if name in bpy.data.materials:
+        return bpy.data.materials[name]
+    mat = bpy.data.materials.new(name)
+    nt = mat.node_tree
+    bsdf = get_bsdf(nt)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    n1 = nt.nodes.new("ShaderNodeTexNoise")
+    n1.inputs["Scale"].default_value = 8.5; n1.inputs["Detail"].default_value = 7.0
+    n1.inputs["Roughness"].default_value = 0.60; n1.inputs["Distortion"].default_value = 2.8
+    nt.links.new(tc.outputs["Object"], n1.inputs["Vector"])
+    lw = nt.nodes.new("ShaderNodeLayerWeight"); lw.inputs["Blend"].default_value = 0.42
+    # Deep clotted outer edges, arterial crimson interior
+    cr = nt.nodes.new("ShaderNodeValToRGB")
+    cr.color_ramp.elements[0].position = 0.22; cr.color_ramp.elements[0].color = hex_rgba("#1A0204")
+    e1 = cr.color_ramp.elements.new(0.60); e1.color = hex_rgba("#6E0A10")
+    cr.color_ramp.elements[2].position = 0.90; cr.color_ramp.elements[2].color = hex_rgba("#B81D12")
+    nt.links.new(n1.outputs["Fac"], cr.inputs["Fac"])
+    nt.links.new(cr.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 0.16
+    bsdf.inputs["Specular IOR Level"].default_value = 0.52
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = 0.92
+        bsdf.inputs["Coat Roughness"].default_value = 0.08
+    # Controlled deep ember glow inside crevices & facing center (never clips to flat white!)
+    m_core = nt.nodes.new("ShaderNodeMath"); m_core.operation = 'MULTIPLY'
+    inv_f = nt.nodes.new("ShaderNodeMath"); inv_f.operation = 'SUBTRACT'; inv_f.inputs[0].default_value = 1.0
+    nt.links.new(lw.outputs["Facing"], inv_f.inputs[1])
+    nt.links.new(n1.outputs["Fac"], m_core.inputs[0])
+    nt.links.new(inv_f.outputs["Value"], m_core.inputs[1])
+    cr_e = nt.nodes.new("ShaderNodeValToRGB")
+    cr_e.color_ramp.elements[0].position = 0.18; cr_e.color_ramp.elements[0].color = hex_rgba("#1C0103")
+    e_m = cr_e.color_ramp.elements.new(0.55); e_m.color = hex_rgba("#B8180C")
+    cr_e.color_ramp.elements[2].position = 0.88; cr_e.color_ramp.elements[2].color = hex_rgba("#F23C14")
+    nt.links.new(m_core.outputs["Value"], cr_e.inputs["Fac"])
+    nt.links.new(cr_e.outputs["Color"], bsdf.inputs["Emission Color"])
+    bsdf.inputs["Emission Strength"].default_value = 1.95
+    bp = nt.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.58; bp.inputs["Distance"].default_value = 0.014
+    nt.links.new(n1.outputs["Fac"], bp.inputs["Height"])
+    nt.links.new(bp.outputs["Normal"], bsdf.inputs["Normal"])
+    return mat
+
+
+def _make_obsidian_crimson_tissue_mat(name="TissueSample_Bio_Mat", glow_str=0.48):
+    """Wet obsidian-crimson biological mineral-flesh shader for Tissue Samples & Cavern Shards (zero Play-Doh orange!)."""
+    if name in bpy.data.materials:
+        return bpy.data.materials[name]
+    mat = bpy.data.materials.new(name)
+    nt = mat.node_tree
+    bsdf = get_bsdf(nt)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    ao = nt.nodes.new("ShaderNodeAmbientOcclusion"); ao.samples = 8; ao.inputs["Distance"].default_value = 0.14
+    n1 = nt.nodes.new("ShaderNodeTexNoise")
+    n1.inputs["Scale"].default_value = 9.5; n1.inputs["Detail"].default_value = 8.0
+    n1.inputs["Roughness"].default_value = 0.62; n1.inputs["Distortion"].default_value = 2.6
+    nt.links.new(tc.outputs["Object"], n1.inputs["Vector"])
+    n_vein = nt.nodes.new("ShaderNodeTexVoronoi"); n_vein.feature = 'DISTANCE_TO_EDGE'
+    n_vein.inputs["Scale"].default_value = 10.5
+    nt.links.new(tc.outputs["Object"], n_vein.inputs["Vector"])
+
+    # Multiply noise by AO so undersides & folds sink into deep clotted obsidian-crimson
+    m_ao = nt.nodes.new("ShaderNodeMath"); m_ao.operation = 'MULTIPLY'
+    nt.links.new(n1.outputs["Fac"], m_ao.inputs[0]); nt.links.new(ao.outputs["AO"], m_ao.inputs[1])
+    cr = nt.nodes.new("ShaderNodeValToRGB")
+    cr.color_ramp.elements[0].position = 0.14; cr.color_ramp.elements[0].color = hex_rgba("#0E0103")
+    e1 = cr.color_ramp.elements.new(0.52); e1.color = hex_rgba("#380409")
+    cr.color_ramp.elements[2].position = 0.88; cr.color_ramp.elements[2].color = hex_rgba("#6E0B12")
+    nt.links.new(m_ao.outputs["Value"], cr.inputs["Fac"])
+    nt.links.new(cr.outputs["Color"], bsdf.inputs["Base Color"])
+
+    rm = nt.nodes.new("ShaderNodeMapRange"); rm.clamp = True
+    rm.inputs["From Min"].default_value = 0.25; rm.inputs["From Max"].default_value = 0.80
+    rm.inputs["To Min"].default_value = 0.12; rm.inputs["To Max"].default_value = 0.28
+    nt.links.new(n1.outputs["Fac"], rm.inputs["Value"])
+    nt.links.new(rm.outputs["Result"], bsdf.inputs["Roughness"])
+    bsdf.inputs["Specular IOR Level"].default_value = 0.55
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = 0.92
+        bsdf.inputs["Coat Roughness"].default_value = 0.08
+    if "Subsurface Weight" in bsdf.inputs:
+        bsdf.inputs["Subsurface Weight"].default_value = 0.26
+        bsdf.inputs["Subsurface Scale"].default_value = 0.025
+        bsdf.inputs["Subsurface Radius"].default_value = (0.85, 0.08, 0.05)
+
+    # Fine thin glowing crimson arterial cracks ONLY (keeps surface menacingly dark & wet!)
+    cr_v = nt.nodes.new("ShaderNodeValToRGB")
+    cr_v.color_ramp.elements[0].position = 0.00; cr_v.color_ramp.elements[0].color = hex_rgba("#D42610")
+    e_v = cr_v.color_ramp.elements.new(0.08); e_v.color = hex_rgba("#4A0406")
+    cr_v.color_ramp.elements[2].position = 0.22; cr_v.color_ramp.elements[2].color = hex_rgba("#000000")
+    nt.links.new(n_vein.outputs["Distance"], cr_v.inputs["Fac"])
+    nt.links.new(cr_v.outputs["Color"], bsdf.inputs["Emission Color"])
+    val_g = nt.nodes.new("ShaderNodeValue")
+    val_g.name = "Tissue_Glow"; val_g.label = "Tissue_Glow"; val_g.outputs[0].default_value = glow_str
+    nt.links.new(val_g.outputs[0], bsdf.inputs["Emission Strength"])
+
+    bp = nt.nodes.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.52; bp.inputs["Distance"].default_value = 0.012
     nt.links.new(n1.outputs["Fac"], bp.inputs["Height"])
     nt.links.new(bp.outputs["Normal"], bsdf.inputs["Normal"])
     return mat
@@ -417,14 +529,13 @@ def build_crimson_heart_shattered(col, name="Prop_CrimsonHeart_Shattered", paren
     root.location = loc
     root.scale = (scale, scale, scale)
 
-    mat_shell = _make_crimson_heart_mat("CrimsonHeart_Shell_Mat", glow_str=0.85)
-    mat_core = make_pbr_mat("CrimsonHeart_RuptureCore_Mat", "#FF4E1B", roughness=0.25, emission_hex="#FF5218", emission_strength=6.5)
+    mat_shell = _make_crimson_heart_mat("CrimsonHeart_Shell_Mat", glow_str=0.55)
+    mat_core = _make_ruptured_core_mat("CrimsonHeart_RuptureCore_Mat")
+    mat_tend = _make_obsidian_crimson_tissue_mat("CrimsonHeart_Tendril_Mat", glow_str=0.35)
 
-    # Torn jagged rear cup + splayed ruptured flesh petals
+    # Torn jagged thick fleshy cavity shell + organic wall-blending outer collar
     bm = bmesh.new()
-    res_u, res_v = 40, 22
-    for iv in range(res_v):
-        pass
+    res_u, res_v = 48, 24
     rings = []
     for iv in range(res_v + 1):
         tv = iv / res_v
@@ -432,19 +543,20 @@ def build_crimson_heart_shattered(col, name="Prop_CrimsonHeart_Shattered", paren
         for iu in range(res_u):
             ph = (iu / res_u) * math.tau
             cp, sp = math.cos(ph), math.sin(ph)
-            jag = 0.22 * math.sin(ph * 5.0 + 0.5) + 0.14 * math.cos(ph * 8.0 - 0.8)
-            th = tv * (1.72 + jag)  # Open front ragged rim
-            flare = 1.0 + 0.36 * (tv ** 2.6) * (0.6 + 0.4 * math.sin(ph * 5.0))
-            x = cp * math.sin(th) * 0.44 * flare
-            y = math.cos(th) * 0.38 + 0.12
-            z = sp * math.sin(th) * 0.48 * flare
+            jag = 0.18 * math.sin(ph * 5.0 + 0.5) + 0.11 * math.cos(ph * 8.0 - 0.8) + 0.06 * math.sin(ph * 13.0)
+            th = tv * (1.68 + jag)
+            flare = 1.0 + 0.30 * (tv ** 2.4) * (0.65 + 0.35 * math.sin(ph * 5.0))
+            wrinkle = 1.0 + 0.06 * math.sin(ph * 9.0 + tv * 6.0)
+            x = cp * math.sin(th) * 0.44 * flare * wrinkle
+            y = math.cos(th) * 0.40 + 0.12
+            z = sp * math.sin(th) * 0.48 * flare * wrinkle
             ring.append(bm.verts.new((x, y, z)))
         rings.append(ring)
     for iv in range(res_v):
         for iu in range(res_u):
             iu2 = (iu + 1) % res_u
             bm.faces.new((rings[iv][iu], rings[iv][iu2], rings[iv + 1][iu2], rings[iv + 1][iu])).smooth = True
-    bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.055)
+    bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.075)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new(f"{name}_ShellMesh")
     bm.to_mesh(me); bm.free()
@@ -452,13 +564,16 @@ def build_crimson_heart_shattered(col, name="Prop_CrimsonHeart_Shattered", paren
     sh = bpy.data.objects.new(f"{name}_Shell", me)
     col.objects.link(sh); sh.parent = root
 
-    # Exposed irregular organic ruptured glowing flesh-core inside torn shell (NO smooth sphere!) + point light
+    # Exposed high-res organic ruptured wet arterial core (dark-crimson ember veins, ZERO blown-out white polygon!)
     bm_c = bmesh.new()
-    bmesh.ops.create_icosphere(bm_c, subdivisions=3, radius=0.18)
+    bmesh.ops.create_icosphere(bm_c, subdivisions=4, radius=0.20)
     for v in bm_c.verts:
         p = v.co
-        d = 1.0 + 0.28 * math.sin(p.x * 26.0) * math.cos(p.z * 24.0) + 0.18 * math.sin(p.y * 32.0)
-        v.co.x *= 1.15 * d; v.co.y *= 0.85 * d; v.co.z *= 1.25 * d
+        d = (1.0
+             + 0.22 * math.sin(p.x * 20.0 + 0.4) * math.cos(p.z * 18.0 - 0.3)
+             + 0.14 * math.sin(p.y * 28.0 + p.x * 14.0)
+             + 0.08 * math.cos(p.z * 36.0 - p.y * 22.0))
+        v.co.x *= 1.12 * d; v.co.y *= 0.88 * d; v.co.z *= 1.22 * d
     bmesh.ops.recalc_face_normals(bm_c, faces=bm_c.faces)
     me_c = bpy.data.meshes.new(f"{name}_CoreMesh")
     bm_c.to_mesh(me_c); bm_c.free()
@@ -466,30 +581,54 @@ def build_crimson_heart_shattered(col, name="Prop_CrimsonHeart_Shattered", paren
         p.use_smooth = True
     me_c.materials.append(mat_core)
     core = bpy.data.objects.new(f"{name}_GlowingCore", me_c)
-    col.objects.link(core); core.parent = root; core.location = (0, 0.08, -0.02)
+    col.objects.link(core); core.parent = root; core.location = (0, 0.10, -0.02)
+
+    # 5 wet torn arterial tendrils bridging ruptured core to cavity shell rim
+    for ti in range(5):
+        ang = (ti / 5.0) * math.tau + 0.35
+        cd = bpy.data.curves.new(f"{name}_Tendril_{ti}", 'CURVE')
+        cd.dimensions = '3D'; cd.bevel_depth = 0.016; cd.bevel_resolution = 4
+        sp_c = cd.splines.new('BEZIER'); sp_c.bezier_points.add(2)
+        pts_t = [
+            Vector((math.cos(ang) * 0.14, 0.08, math.sin(ang) * 0.15)),
+            Vector((math.cos(ang + 0.18) * 0.30, -0.02, math.sin(ang + 0.18) * 0.32)),
+            Vector((math.cos(ang) * 0.44, 0.06, math.sin(ang) * 0.48)),
+        ]
+        for bp_i, pt in enumerate(pts_t):
+            bp = sp_c.bezier_points[bp_i]
+            bp.co = pt; bp.handle_left_type = 'AUTO'; bp.handle_right_type = 'AUTO'
+            bp.radius = 1.15 - 0.25 * bp_i
+        cd.materials.append(mat_tend)
+        to = bpy.data.objects.new(f"{name}_Tendril_{ti}", cd)
+        col.objects.link(to); to.parent = root
 
     ld = bpy.data.lights.new(f"{name}_SporeLight", type='POINT')
-    ld.energy = 110.0; ld.color = (1.0, 0.28, 0.10); ld.shadow_soft_size = 0.28
+    ld.energy = 72.0; ld.color = (1.0, 0.15, 0.06); ld.shadow_soft_size = 0.32
     lo = bpy.data.objects.new(f"{name}_SporeLight", ld)
-    col.objects.link(lo); lo.parent = root; lo.location = (0, -0.22, 0.0)
+    col.objects.link(lo); lo.parent = root; lo.location = (0, -0.24, 0.0)
     return root
 
 
 def build_crimson_shard(col, name="Prop_CrimsonShard", seed=1, parent=None, loc=(0, 0, 0), rot=(0, 0, 0), scale=1.0):
-    """Broken glowing red flesh-crystal shard scattered along S01 sprint passage."""
+    """Wet dark obsidian-crimson ruptured heart fragment scattered along S01 sprint passage."""
     rng = random.Random(seed)
-    mat_s = _make_crimson_heart_mat("CrimsonShard_Glow_Mat", glow_str=2.2)
+    mat_s = _make_obsidian_crimson_tissue_mat("CrimsonShard_Glow_Mat", glow_str=0.42)
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.14)
-    sx, sy, sz = rng.uniform(0.7, 1.5), rng.uniform(0.4, 0.9), rng.uniform(0.25, 0.55)
+    bmesh.ops.create_icosphere(bm, subdivisions=3, radius=0.13)
+    sx, sy, sz = rng.uniform(0.75, 1.45), rng.uniform(0.45, 0.92), rng.uniform(0.22, 0.48)
+    ph1, ph2 = rng.uniform(0, 6.28), rng.uniform(0, 6.28)
     for v in bm.verts:
-        n = 0.72 + 0.52 * rng.random()
-        v.co.x *= sx * n; v.co.y *= sy * n; v.co.z *= sz * n
+        p = v.co
+        # Smooth organic mineral-flesh crags (no spiky bright orange low-poly rocks!)
+        crag = (0.82
+                + 0.22 * math.sin(p.x * 24.0 + ph1) * math.cos(p.y * 22.0 + ph2)
+                + 0.14 * math.sin(p.z * 32.0 - ph1))
+        v.co.x *= sx * crag; v.co.y *= sy * crag; v.co.z *= sz * crag
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new(f"{name}_Mesh")
     bm.to_mesh(me); bm.free()
     for p in me.polygons:
-        p.use_smooth = False  # Crisp broken shard facets!
+        p.use_smooth = True
     me.materials.append(mat_s)
     obj = bpy.data.objects.new(name, me)
     col.objects.link(obj)
@@ -500,17 +639,38 @@ def build_crimson_shard(col, name="Prop_CrimsonShard", seed=1, parent=None, loc=
 
 
 def build_tissue_sample(col, name="Prop_TissueSample", seed=10, parent=None, loc=(0, 0, 0), scale=1.0):
-    """Terraria Tissue Sample — organic twitching dark-crimson fleshy ore nodule with warm amber inner veins."""
+    """Terraria Tissue Sample — irregular wet obsidian-crimson multi-lobed biological nodule adhering to concrete."""
     rng = random.Random(seed)
-    mat_t = _make_crimson_heart_mat("TissueSample_Bio_Mat", glow_str=1.35)
+    mat_t = _make_obsidian_crimson_tissue_mat("TissueSample_Bio_Mat", glow_str=0.52)
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=3, radius=0.115)
+    bmesh.ops.create_icosphere(bm, subdivisions=4, radius=0.112)
+    # 4 random asymmetric lobe centers so silhouette is genuinely organic & non-boxy!
+    lobes = [
+        (Vector((rng.uniform(-0.07, 0.07), rng.uniform(-0.06, 0.06), rng.uniform(-0.02, 0.05))), rng.uniform(0.22, 0.42))
+        for _ in range(4)
+    ]
+    ph_a, ph_b = rng.uniform(0, 6.28), rng.uniform(0, 6.28)
     for v in bm.verts:
-        p = v.co
-        bump = 1.0 + 0.24 * math.sin(p.x * 38.0 + seed) * math.cos(p.y * 34.0 - seed) + 0.16 * math.sin(p.z * 42.0 + seed * 1.7)
-        v.co.x *= 1.18 * bump
-        v.co.y *= 0.96 * bump
-        v.co.z *= 0.72 * bump
+        p = v.co.copy()
+        ang = math.atan2(p.y, p.x)
+        # Radial organic asymmetry (breaks square sin*cos symmetry!)
+        rad_asym = 1.0 + 0.22 * math.sin(ang * 3.0 + ph_a) + 0.14 * math.cos(ang * 5.0 - ph_b)
+        lobe_add = sum(amp * math.exp(-((p - lc).length / 0.075) ** 2) for lc, amp in lobes)
+        wrinkle = 0.08 * math.sin(p.x * 46.0 + ph_a) * math.cos(p.y * 42.0 + ph_b) + 0.06 * math.sin(p.z * 54.0)
+        sc_rad = rad_asym + lobe_add + wrinkle
+        v.co.x *= 1.15 * sc_rad
+        v.co.y *= 0.94 * sc_rad
+        v.co.z *= 0.64 * (1.0 + 0.65 * lobe_add + wrinkle)
+        # Softly flatten & flare wet base onto concrete ground so it looks heavy & adhered (not hovering block!)
+        if v.co.z < -0.015:
+            t_flat = min(1.0, (-0.015 - v.co.z) / 0.065)
+            v.co.x *= (1.0 + 0.18 * t_flat)
+            v.co.y *= (1.0 + 0.18 * t_flat)
+            v.co.z = -0.015 - (-0.015 - v.co.z) * 0.22
+    # Shift bottom to sit flush on Z = 0.0
+    min_z = min(v.co.z for v in bm.verts)
+    for v in bm.verts:
+        v.co.z -= min_z
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new(f"{name}_Mesh")
     bm.to_mesh(me); bm.free()
