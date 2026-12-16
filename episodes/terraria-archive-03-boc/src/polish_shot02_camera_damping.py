@@ -446,33 +446,25 @@ def make_pov_real_shield_hands(follow_obj):
                         bsdf.inputs["Coat Weight"].default_value = 0.0
             arm_mesh.data.materials[idx] = mg
 
-    # Visibility gating: hidden cleanly while `POV_RightHand_GatePush` slams the steel gate (F246..283)
-    set_const_fcurve_keys(arm_mesh, "hide_viewport", [(1, False), (40, True), (142, False), (178, True), (199, False), (236, True), (284, False), (322, True)])
-    set_const_fcurve_keys(arm_mesh, "hide_render",   [(1, False), (40, True), (142, False), (178, True), (199, False), (236, True), (284, False), (322, True)])
+    # Visibility gating: ONLY appear on the 2 motivated, distinct right-hand action beats:
+    #   - Beat A (`F200..234`): Dynamic diagonal SWAT/SHOVE blocking the lunging Creeper at F210!
+    #   - Beat B (`F284..322`): Horizontal FOREARM-ACROSS-EYES duck & cover during Grenade #1 blast at F288!
+    # (NO repetitive filler hand pops at F1..36 or F145..174, and hidden during F246..283 for gate slam!)
+    set_const_fcurve_keys(arm_mesh, "hide_viewport", [(1, True), (199, False), (236, True), (284, False), (322, True)])
+    set_const_fcurve_keys(arm_mesh, "hide_render",   [(1, True), (199, False), (236, True), (284, False), (322, True)])
 
     # Organic human asymmetric flinch envelope: fast snap UP + slight damped overshoot + slower natural relax DOWN!
     def _human_flinch(fr, f0, f_up, f_hold_end, f_down):
         if fr <= f0 or fr >= f_down:
             return 0.0
         if fr < f_up:
-            # Fast cubic ease-out snap up
             u = (fr - f0) / max(1.0, f_up - f0)
             return 1.0 - (1.0 - u) ** 3
         if fr <= f_hold_end:
-            # Subtle damped overshoot right after snapping up!
             t_ov = (fr - f_up) / 6.0
             return 1.0 + 0.09 * math.exp(-t_ov * 1.4) * math.sin(t_ov * math.pi)
-        # Slower natural gravity-assisted drop
         u = (fr - f_hold_end) / max(1.0, f_down - f_hold_end)
         return 1.0 - (u * u * (3.0 - 2.0 * u))
-
-    def _beat_val(fr, lag=0.0):
-        ff = fr - lag
-        b1 = _human_flinch(ff,   0.0,   5.0,  21.0,  38.0) * 0.94  # Opening 20-Creeper lunge shield!
-        b2 = _human_flinch(ff, 144.0, 149.0, 161.0, 176.0) * 0.84  # Mid-corridor close swoop ward-off!
-        b3 = _human_flinch(ff, 200.0, 205.0, 219.0, 234.0) * 1.00  # Visor impact shock shield!
-        b4 = _human_flinch(ff, 284.0, 288.0, 304.0, 320.0) * 0.96  # Grenade blast duck-and-cover shield!
-        return max(0.0, min(1.12, max(b1, b2, b3, b4)))
 
     pb_shld = rig.pose.bones.get("mixamorig:RightShoulder")
     pb_uarm = rig.pose.bones.get("mixamorig:RightArm")
@@ -491,97 +483,109 @@ def make_pov_real_shield_hands(follow_obj):
         for fname, _, _ in finger_chains
     }
 
-    # Keyframe all joints every 2 frames (smooth spline + fast build, ZERO robotic linear stiffness!)
-    for fr in range(1, 325, 2):
-        e_arm   = _beat_val(fr, lag=0.0)   # Upper arm leads!
-        e_elbow = _beat_val(fr, lag=1.2)   # Forearm follows 1.2f later (overlapping action!)
-        e_wrist = _beat_val(fr, lag=2.4)   # Wrist whips 2.4f later (kills stiffness completely!)
-        e_fing  = _beat_val(fr, lag=3.0)   # Fingers splay/relax 3.0f later!
+    # Keyframe all joints every 2 frames with TWO COMPLETELY DISTINCT HUMAN ACTIONS (ZERO repetition!):
+    #   - Beat A (`F199..236`): Diagonal SWAT / SHOVE across visor (`F209..214` sweeps right->left->push out!)
+    #   - Beat B (`F284..322`): Horizontal FOREARM-ACROSS-EYES duck & cover (elbow high, palm inward, curled fist!)
+    for fr in range(197, 325, 2):
+        is_blast = (fr >= 260)
+        if not is_blast:
+            e_arm   = _human_flinch(fr, 200.0, 205.0, 217.0, 234.0)
+            e_elbow = _human_flinch(fr - 1.2, 200.0, 205.0, 217.0, 234.0)
+            e_wrist = _human_flinch(fr - 2.4, 200.0, 205.0, 217.0, 234.0)
+            e_fing  = _human_flinch(fr - 3.0, 200.0, 205.0, 217.0, 234.0)
+            # Active swat impulse right at F209..214 as palm shoves Creeper away to the right!
+            swat_sweep = math.exp(-((fr - 210.5) / 3.2) ** 2)
+            swat_follow = smoothstep(209.0, 215.0, fr) * (1.0 - smoothstep(217.0, 228.0, fr))
+            trem1 = math.sin(fr * 1.05) * 0.65
+            trem2 = math.cos(fr * 0.92) * 0.60
 
-        # Subtle organic adrenaline micro-tremor when hand is raised
-        trem1 = math.sin(fr * 0.95) * 0.65 + math.sin(fr * 1.63 + 1.1) * 0.35
-        trem2 = math.cos(fr * 0.82 + 0.4) * 0.6 + math.sin(fr * 1.41) * 0.4
+            if pb_shld:
+                pb_shld.rotation_euler = (math.radians(6.0 * e_arm), 0.0, math.radians(-12.0 * e_arm))
+                pb_shld.keyframe_insert("rotation_euler", frame=fr)
+            if pb_uarm:
+                pb_uarm.rotation_euler = (
+                    math.radians(lerp(66.0, 14.0, e_arm) - 8.0 * swat_sweep + 2.0 * trem1 * e_arm),
+                    math.radians(lerp(8.0, -16.0, e_arm)),
+                    math.radians(lerp(-38.0, -78.0, e_arm) + 18.0 * swat_follow),
+                )
+                pb_uarm.keyframe_insert("rotation_euler", frame=fr)
+            if pb_farm:
+                pb_farm.rotation_euler = (
+                    math.radians(lerp(-8.0, -52.0, e_elbow) + 12.0 * swat_follow),
+                    math.radians(lerp(18.0, -28.0, e_elbow) - 18.0 * swat_sweep),
+                    math.radians(lerp(-16.0, -24.0, e_elbow) + 22.0 * swat_follow),
+                )
+                pb_farm.keyframe_insert("rotation_euler", frame=fr)
+            if pb_hand:
+                pb_hand.rotation_euler = (
+                    math.radians(lerp(-4.0, -28.0, e_wrist) + 16.0 * swat_sweep + 2.5 * trem1 * e_wrist),
+                    math.radians(-10.0 * e_wrist),
+                    math.radians(lerp(4.0, -14.0, e_wrist) + 14.0 * swat_follow),
+                )
+                pb_hand.keyframe_insert("rotation_euler", frame=fr)
+            for idx_f, (fname, (s_splay, s1, s2, s3), (r_splay, r1, r2, r3)) in enumerate(finger_chains):
+                bs = pb_fingers[fname]
+                c1 = lerp(r1, s1, e_fing) + 16.0 * swat_sweep
+                c2 = lerp(r2, s2, e_fing) + 18.0 * swat_sweep
+                c3 = lerp(r3, s3, e_fing) + 12.0 * swat_sweep
+                sp = lerp(r_splay, s_splay, e_fing)
+                if bs[0]: bs[0].rotation_euler = (math.radians(sp), 0.0, math.radians(c1)); bs[0].keyframe_insert("rotation_euler", frame=fr)
+                if bs[1]: bs[1].rotation_euler = (0.0, 0.0, math.radians(c2)); bs[1].keyframe_insert("rotation_euler", frame=fr)
+                if bs[2]: bs[2].rotation_euler = (0.0, 0.0, math.radians(c3)); bs[2].keyframe_insert("rotation_euler", frame=fr)
+            if pb_thumb[0]:
+                pb_thumb[0].rotation_euler = (math.radians(lerp(10.0, -14.0, e_fing)), math.radians(-6.0 * e_fing), math.radians(lerp(14.0, -4.0, e_fing)))
+                pb_thumb[0].keyframe_insert("rotation_euler", frame=fr)
+            if pb_thumb[1]:
+                pb_thumb[1].rotation_euler = (0.0, 0.0, math.radians(lerp(14.0, 6.0, e_fing)))
+                pb_thumb[1].keyframe_insert("rotation_euler", frame=fr)
+            if pb_thumb[2]:
+                pb_thumb[2].rotation_euler = (0.0, 0.0, math.radians(lerp(10.0, 6.0, e_fing)))
+                pb_thumb[2].keyframe_insert("rotation_euler", frame=fr)
+        else:
+            # BEAT B (`F284..322`): COMPLETELY DIFFERENT POSE — Horizontal FOREARM-ACROSS-EYES Blast Shield!
+            # Elbow swings high-right, forearm crosses horizontally across upper-right visor, palm inward & curled fist!
+            e_arm   = _human_flinch(fr, 284.0, 288.0, 304.0, 320.0)
+            e_elbow = _human_flinch(fr - 1.0, 284.0, 288.0, 304.0, 320.0)
+            e_wrist = _human_flinch(fr - 2.0, 284.0, 288.0, 304.0, 320.0)
+            trem = math.sin(fr * 1.45) * 2.8 * e_arm
 
-        # Subtle finger tense-clench impulse right at peak shock moments (F8, F152, F208, F290)
-        shock = max(
-            math.exp(-((fr - 9.0) / 4.5) ** 2),
-            math.exp(-((fr - 152.0) / 4.5) ** 2),
-            math.exp(-((fr - 208.0) / 5.0) ** 2),
-            math.exp(-((fr - 291.0) / 5.0) ** 2),
-        )
-
-        # Shoulder shrugs slightly up-forward on panic shield
-        if pb_shld:
-            pb_shld.rotation_euler = (
-                math.radians(lerp(0.0, 6.0, e_arm)),
-                math.radians(0.0),
-                math.radians(lerp(0.0, -10.0, e_arm)),
-            )
-            pb_shld.keyframe_insert("rotation_euler", frame=fr)
-
-        # Upper arm: drops down at side when lowered -> swings forward-up to right chest height on shield!
-        # Local X=(-Z_cam): + drops down; Local Z=(-Y_cam): - swings forward (-Z_cam)!
-        if pb_uarm:
-            pb_uarm.rotation_euler = (
-                math.radians(lerp(66.0, 12.0, e_arm) + 2.2 * trem1 * e_arm),
-                math.radians(lerp(8.0, -14.0, e_arm)),
-                math.radians(lerp(-38.0, -72.0, e_arm) + 2.0 * trem2 * e_arm),
-            )
-            pb_uarm.keyframe_insert("rotation_euler", frame=fr)
-
-        # Forearm (elbow hinge): Local X=(-X_cam): - lifts forearm UP (+Y_cam) into right-third of visor!
-        # Local Z=(-Y_cam): -16° keeps open hand cleanly clear of left Bio-Scanner and frames Boss between both hands!
-        if pb_farm:
-            pb_farm.rotation_euler = (
-                math.radians(lerp(-8.0, -52.0, e_elbow) + 2.4 * trem1 * e_elbow),
-                math.radians(lerp(18.0, -34.0, e_elbow) + 3.0 * trem2 * e_elbow),
-                math.radians(lerp(-16.0, -18.0, e_elbow) + 2.2 * trem1 * e_elbow),
-            )
-            pb_farm.keyframe_insert("rotation_euler", frame=fr)
-
-        # Wrist: extends back with open palm shielding face ("STAY BACK!" reflex) + 2.4f overlapping whip!
-        if pb_hand:
-            vel_whip = (e_arm - e_wrist) * 26.0
-            pb_hand.rotation_euler = (
-                math.radians(lerp(-4.0, -24.0, e_wrist) + vel_whip + 3.0 * trem1 * e_wrist),
-                math.radians(lerp(0.0, -10.0, e_wrist)),
-                math.radians(lerp(4.0, -10.0, e_wrist) + 2.4 * trem2 * e_wrist),
-            )
-            pb_hand.keyframe_insert("rotation_euler", frame=fr)
-
-        # Articulated 4 fingers: splay wide open when shielding + organic individual curl & shock twitch!
-        for idx_f, (fname, (s_splay, s1, s2, s3), (r_splay, r1, r2, r3)) in enumerate(finger_chains):
-            bs = pb_fingers[fname]
-            ftrem = math.sin(fr * 1.15 + idx_f * 1.3) * 3.0 * e_fing
-            # Curl is around local Z (+ curls inward toward palm); splay is around local X!
-            c1 = lerp(r1, s1, e_fing) + 12.0 * shock * e_fing + ftrem
-            c2 = lerp(r2, s2, e_fing) + 14.0 * shock * e_fing + ftrem * 0.7
-            c3 = lerp(r3, s3, e_fing) + 10.0 * shock * e_fing
-            sp = lerp(r_splay, s_splay, e_fing)
-            if bs[0]:
-                bs[0].rotation_euler = (math.radians(sp), 0.0, math.radians(c1))
-                bs[0].keyframe_insert("rotation_euler", frame=fr)
-            if bs[1]:
-                bs[1].rotation_euler = (0.0, 0.0, math.radians(c2))
-                bs[1].keyframe_insert("rotation_euler", frame=fr)
-            if bs[2]:
-                bs[2].rotation_euler = (0.0, 0.0, math.radians(c3))
-                bs[2].keyframe_insert("rotation_euler", frame=fr)
-
-        # Thumb: abducts cleanly outward when palm opens, tucks slightly on shock!
-        if pb_thumb[0]:
-            pb_thumb[0].rotation_euler = (
-                math.radians(lerp(10.0, -14.0, e_fing)),
-                math.radians(lerp(8.0, -8.0, e_fing)),
-                math.radians(lerp(14.0, -6.0, e_fing) + 8.0 * shock * e_fing),
-            )
-            pb_thumb[0].keyframe_insert("rotation_euler", frame=fr)
-        if pb_thumb[1]:
-            pb_thumb[1].rotation_euler = (0.0, 0.0, math.radians(lerp(14.0, 4.0, e_fing) + 8.0 * shock * e_fing))
-            pb_thumb[1].keyframe_insert("rotation_euler", frame=fr)
-        if pb_thumb[2]:
-            pb_thumb[2].rotation_euler = (0.0, 0.0, math.radians(lerp(10.0, 6.0, e_fing)))
-            pb_thumb[2].keyframe_insert("rotation_euler", frame=fr)
+            if pb_shld:
+                pb_shld.rotation_euler = (math.radians(8.0 * e_arm), 0.0, math.radians(-10.0 * e_arm))
+                pb_shld.keyframe_insert("rotation_euler", frame=fr)
+            if pb_uarm:
+                # Keep forearm at comfortable distance (r~0.35m) shielding upper-right from blast light (no headlamp blowout!)
+                pb_uarm.rotation_euler = (
+                    math.radians(lerp(66.0, 16.0, e_arm) + trem),
+                    math.radians(lerp(8.0, 14.0, e_arm)),
+                    math.radians(lerp(-38.0, -52.0, e_arm)),
+                )
+                pb_uarm.keyframe_insert("rotation_euler", frame=fr)
+            if pb_farm:
+                # Clean diagonal/horizontal forearm shield (`Z = -58 deg`) with wrist turned gently inward!
+                pb_farm.rotation_euler = (
+                    math.radians(lerp(-8.0, -34.0, e_elbow)),
+                    math.radians(lerp(18.0, 30.0, e_elbow)),
+                    math.radians(lerp(-16.0, -58.0, e_elbow) + trem),
+                )
+                pb_farm.keyframe_insert("rotation_euler", frame=fr)
+            if pb_hand:
+                pb_hand.rotation_euler = (math.radians(-6.0 * e_wrist), 0.0, math.radians(6.0 * e_wrist))
+                pb_hand.keyframe_insert("rotation_euler", frame=fr)
+            # Natural half-closed defensive grip (totally distinct from open-palm swat, zero crumpled mesh!)
+            for fname, _, _ in finger_chains:
+                bs = pb_fingers[fname]
+                if bs[0]: bs[0].rotation_euler = (0.0, 0.0, math.radians(lerp(18.0, 32.0, e_wrist))); bs[0].keyframe_insert("rotation_euler", frame=fr)
+                if bs[1]: bs[1].rotation_euler = (0.0, 0.0, math.radians(lerp(22.0, 38.0, e_wrist))); bs[1].keyframe_insert("rotation_euler", frame=fr)
+                if bs[2]: bs[2].rotation_euler = (0.0, 0.0, math.radians(lerp(14.0, 24.0, e_wrist))); bs[2].keyframe_insert("rotation_euler", frame=fr)
+            if pb_thumb[0]:
+                pb_thumb[0].rotation_euler = (math.radians(8.0 * e_wrist), math.radians(6.0 * e_wrist), math.radians(10.0 * e_wrist))
+                pb_thumb[0].keyframe_insert("rotation_euler", frame=fr)
+            if pb_thumb[1]:
+                pb_thumb[1].rotation_euler = (0.0, 0.0, math.radians(12.0 * e_wrist))
+                pb_thumb[1].keyframe_insert("rotation_euler", frame=fr)
+            if pb_thumb[2]:
+                pb_thumb[2].rotation_euler = (0.0, 0.0, math.radians(10.0 * e_wrist))
+                pb_thumb[2].keyframe_insert("rotation_euler", frame=fr)
 
     # Smooth bezier easing on all rig bone fcurves
     if rig.animation_data and rig.animation_data.action:
