@@ -641,7 +641,8 @@ def main():
                             pass
                     n_strips += 1
             if tag == "S01" and os.path.isfile(dave_wav):
-                st = strips.new_sound("EP03_SFX_S01_DaveYellowCard", dave_wav, 4, f0 + 148)
+                # S01 yellow card appears at S01 F144 -> Master F144 + offset (-41) = F103!
+                st = strips.new_sound("EP03_SFX_S01_DaveYellowCard", dave_wav, 4, 144 + int(info["offset"]))
                 st.volume = 1.12
                 st.show_waveform = True
                 if st.sound:
