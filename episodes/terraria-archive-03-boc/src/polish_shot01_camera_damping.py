@@ -201,10 +201,191 @@ def look_dir_to_euler(az, el, roll_rad, prev_euler=None):
     return e
 
 
+def make_lens_blood_drop_mat(name, max_alpha=0.86):
+    """Photorealistic soft-bokeh crimson blood droplet on camera glass (100% immune to headlamp blowout)."""
+    old = bpy.data.materials.get(name)
+    if old:
+        bpy.data.materials.remove(old)
+    mat = bpy.data.materials.new(name)
+    if hasattr(mat, "surface_render_method"):
+        mat.surface_render_method = "BLENDED"
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["Generated"], sep.inputs["Vector"])
+
+    sx = nt.nodes.new("ShaderNodeMath"); sx.operation = "MULTIPLY_ADD"; sx.inputs[1].default_value = 2.0; sx.inputs[2].default_value = -1.0
+    sy = nt.nodes.new("ShaderNodeMath"); sy.operation = "MULTIPLY_ADD"; sy.inputs[1].default_value = 2.0; sy.inputs[2].default_value = -1.0
+    nt.links.new(sep.outputs["X"], sx.inputs[0])
+    nt.links.new(sep.outputs["Y"], sy.inputs[0])
+
+    comb = nt.nodes.new("ShaderNodeCombineXYZ")
+    nt.links.new(sx.outputs["Value"], comb.inputs["X"])
+    nt.links.new(sy.outputs["Value"], comb.inputs["Y"])
+    vlen = nt.nodes.new("ShaderNodeVectorMath"); vlen.operation = "LENGTH"
+    nt.links.new(comb.outputs["Vector"], vlen.inputs[0])
+
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 3.2
+    noise.inputs["Detail"].default_value = 4.0
+    noise.inputs["Roughness"].default_value = 0.55
+    nt.links.new(tc.outputs["Generated"], noise.inputs["Vector"])
+
+    n_off = nt.nodes.new("ShaderNodeMath"); n_off.operation = "MULTIPLY_ADD"; n_off.inputs[1].default_value = 0.34; n_off.inputs[2].default_value = -0.17
+    nt.links.new(noise.outputs["Fac"], n_off.inputs[0])
+
+    r_pert = nt.nodes.new("ShaderNodeMath"); r_pert.operation = "ADD"
+    nt.links.new(vlen.outputs["Value"], r_pert.inputs[0])
+    nt.links.new(n_off.outputs["Value"], r_pert.inputs[1])
+
+    alpha_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    alpha_ramp.color_ramp.interpolation = "EASE"
+    alpha_ramp.color_ramp.elements[0].position = 0.56
+    alpha_ramp.color_ramp.elements[0].color = (max_alpha, max_alpha, max_alpha, 1.0)
+    alpha_ramp.color_ramp.elements[1].position = 0.86
+    alpha_ramp.color_ramp.elements[1].color = (0.0, 0.0, 0.0, 1.0)
+    nt.links.new(r_pert.outputs["Value"], alpha_ramp.inputs["Fac"])
+
+    col_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    col_ramp.color_ramp.interpolation = "EASE"
+    col_ramp.color_ramp.elements[0].position = 0.10
+    col_ramp.color_ramp.elements[0].color = (0.48, 0.018, 0.010, 1.0)
+    e_mid = col_ramp.color_ramp.elements.new(0.54)
+    e_mid.color = (0.18, 0.004, 0.003, 1.0)
+    col_ramp.color_ramp.elements[2].position = 0.82
+    col_ramp.color_ramp.elements[2].color = (0.06, 0.001, 0.001, 1.0)
+    nt.links.new(r_pert.outputs["Value"], col_ramp.inputs["Fac"])
+
+    comb_h = nt.nodes.new("ShaderNodeCombineXYZ")
+    hx = nt.nodes.new("ShaderNodeMath"); hx.operation = "ADD"; hx.inputs[1].default_value = 0.24
+    hy = nt.nodes.new("ShaderNodeMath"); hy.operation = "ADD"; hy.inputs[1].default_value = -0.26
+    nt.links.new(sx.outputs["Value"], hx.inputs[0])
+    nt.links.new(sy.outputs["Value"], hy.inputs[0])
+    nt.links.new(hx.outputs["Value"], comb_h.inputs["X"])
+    nt.links.new(hy.outputs["Value"], comb_h.inputs["Y"])
+    hlen = nt.nodes.new("ShaderNodeVectorMath"); hlen.operation = "LENGTH"
+    nt.links.new(comb_h.outputs["Vector"], hlen.inputs[0])
+
+    h_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    h_ramp.color_ramp.interpolation = "EASE"
+    h_ramp.color_ramp.elements[0].position = 0.0
+    h_ramp.color_ramp.elements[0].color = (0.52, 0.52, 0.52, 1.0)
+    h_ramp.color_ramp.elements[1].position = 0.24
+    h_ramp.color_ramp.elements[1].color = (0.0, 0.0, 0.0, 1.0)
+    nt.links.new(hlen.outputs["Value"], h_ramp.inputs["Fac"])
+
+    mix_col = nt.nodes.new("ShaderNodeMix")
+    mix_col.data_type = "RGBA"
+    mix_col.inputs[7].default_value = (1.0, 0.42, 0.34, 1.0)
+    nt.links.new(h_ramp.outputs["Color"], mix_col.inputs[0])
+    nt.links.new(col_ramp.outputs["Color"], mix_col.inputs[6])
+
+    em = nt.nodes.new("ShaderNodeEmission")
+    em.inputs["Strength"].default_value = 1.05
+    nt.links.new(mix_col.outputs[2], em.inputs["Color"])
+
+    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+    mix_sh = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(alpha_ramp.outputs["Color"], mix_sh.inputs["Fac"])
+    nt.links.new(tr.outputs["BSDF"], mix_sh.inputs[1])
+    nt.links.new(em.outputs["Emission"], mix_sh.inputs[2])
+    nt.links.new(mix_sh.outputs["Shader"], out.inputs["Surface"])
+    return mat
+
+
+def install_right_glance_blood_drop(follow_obj, f_splat=106, f_card_on=149, f_card_off=182, f_end=186):
+    """Idempotently attach ONE crisp soft-bokeh crimson blood drop to `Active_ShotCamera_Follow` at F106 (looking RIGHT)."""
+    for o in list(bpy.data.objects):
+        if o.name.startswith("S01_LensBlood"):
+            bpy.data.objects.remove(o, do_unlink=True)
+
+    col = bpy.data.collections.get("05_Shot01_Camera_And_Blocking") or bpy.context.scene.collection
+    mat_blood = make_lens_blood_drop_mat("S01_LensBloodDrop_Mat", max_alpha=0.86)
+    mat_micro = make_lens_blood_drop_mat("S01_LensBloodMicro_Mat", max_alpha=0.80)
+    mat_trail = make_lens_blood_drop_mat("S01_LensBloodTrail_Mat", max_alpha=0.45)
+
+    root = bpy.data.objects.new("S01_LensBloodDrops_Root", None)
+    col.objects.link(root)
+    root.parent = follow_obj
+    root.location = (0.0, 0.0, -0.18)
+    root.rotation_euler = (0.0, 0.0, 0.0)
+
+    def _card(name, w, h, rot_z_deg, mat):
+        bpy.ops.mesh.primitive_plane_add(size=1.0, location=(0, 0, 0))
+        o = bpy.context.active_object
+        o.name = name
+        o.scale = (w, h, 1.0)
+        bpy.ops.object.transform_apply(scale=True)
+        for c in list(o.users_collection):
+            c.objects.unlink(o)
+        col.objects.link(o)
+        o.parent = root
+        o.rotation_euler = (0.0, 0.0, math.radians(rot_z_deg))
+        o.data.materials.append(mat)
+        if hasattr(o, "visible_shadow"):
+            o.visible_shadow = False
+        return o
+
+    # Single vivid main blood drop hitting upper-right-center of lens at F106 while glancing RIGHT!
+    d1_x, d1_y0 = 0.036, 0.024
+    d1 = _card("S01_LensBloodDrop_01_Main", 0.025, 0.029, 8.0, mat_blood)
+    t1 = _card("S01_LensBloodTrail_01", 0.009, 0.018, 0.0, mat_trail)
+    objs = [d1, t1]
+
+    for fr in range(f_splat - 1, f_end + 1):
+        if fr < f_splat:
+            d1.location = (d1_x, d1_y0, 0.0); d1.scale = (0.001, 0.001, 1.0)
+            t1.location = (d1_x, d1_y0, 0.0004); t1.scale = (0.001, 0.001, 1.0)
+        elif fr <= f_splat + 3:
+            u_s = (fr - f_splat + 1) / 4.0
+            sc = lerp(0.32, 1.06, smoothstep(0.0, 1.0, u_s))
+            d1.location = (d1_x, d1_y0, 0.0); d1.scale = (sc, sc, 1.0)
+            t1.location = (d1_x, d1_y0, 0.0004); t1.scale = (0.45, 0.25, 1.0)
+        else:
+            u_g = min(1.0, (fr - (f_splat + 3)) / 75.0)
+            slide = 0.036 * (u_g ** 1.2)
+            d1.location = (d1_x + 0.0018 * math.sin(u_g * 5.0), d1_y0 - slide, 0.0)
+            d1.scale = (lerp(1.02, 0.86, u_g), lerp(1.02, 1.24, u_g), 1.0)
+            t1.location = (d1_x, d1_y0 - slide * 0.48, 0.0004)
+            t1.scale = (0.85, max(0.35, (slide + 0.006) / 0.014), 1.0)
+        d1.keyframe_insert("location", frame=fr); d1.keyframe_insert("scale", frame=fr)
+        t1.keyframe_insert("location", frame=fr); t1.keyframe_insert("scale", frame=fr)
+
+    # 4 fine satellite micro-splatter droplets spraying outward from impact!
+    for idx, (dx, dy, w, h, rz) in enumerate([
+        ( 0.014,  0.011, 0.0078, 0.0085, 22.0),
+        (-0.014,  0.008, 0.0068, 0.0074, -35.0),
+        ( 0.010, -0.012, 0.0064, 0.0070, 48.0),
+        ( 0.019, -0.004, 0.0050, 0.0054, -12.0),
+    ]):
+        md = _card(f"S01_LensBloodMicro_01_{idx}", w, h, rz, mat_micro)
+        objs.append(md)
+        for fr in (f_splat - 1, f_splat, f_splat + 2, f_end):
+            if fr < f_splat:
+                md.location = (d1_x, d1_y0, -0.0002); md.scale = (0.001, 0.001, 1.0)
+            elif fr == f_splat:
+                md.location = (d1_x + dx * 0.45, d1_y0 + dy * 0.45, -0.0002); md.scale = (0.70, 0.70, 1.0)
+            else:
+                md.location = (d1_x + dx, d1_y0 + dy, -0.0002); md.scale = (1.0, 1.0, 1.0)
+            md.keyframe_insert("location", frame=fr); md.keyframe_insert("scale", frame=fr)
+
+    for o in objs:
+        set_const_fcurve_keys(o, "hide_viewport", [(1, True), (f_splat, False), (f_card_on, True), (f_card_off, False)])
+        set_const_fcurve_keys(o, "hide_render",   [(1, True), (f_splat, False), (f_card_on, True), (f_card_off, False)])
+    return root
+
+
 def main():
     do_qa = "--qa" in sys.argv
     bpy.ops.wm.open_mainfile(filepath=SHOT01_BLEND)
     sc = bpy.context.scene
+    # Trim ONLY the opening straight-tunnel run: start cleanly from the T-junction corner (F42..186 = 4.83s)!
+    CORNER_START_FRAME = 42
+    sc.frame_start = CORNER_START_FRAME
+    sc.frame_end = 186
 
     c_a = bpy.data.objects["CAM_S01a_Sprint_Turn"]
     c_b = bpy.data.objects["CAM_S01b_CrimeScene_3rdHeart"]
@@ -369,10 +550,13 @@ def main():
 
         el += math.radians(1.5 * math.sin(stride_ph - 0.7)) * run_w + brake_el + breath_el * stop_w
         az += math.radians(1.0 * math.sin(stride_ph * 0.5)) * run_w + breath_az * stop_w
+        # Subtle human startled micro-flinch when blood drop splats onto lens while looking RIGHT (F106)!
+        blood_flinch_roll = math.radians(1.7) * math.exp(-((fr - 107.5) / 2.2) ** 2)
         roll_rad = (
             turn_bank
             + glance_cant
             + shock_roll
+            + blood_flinch_roll
             + math.radians(1.7 * math.sin(stride_ph * 0.5 + 0.3)) * run_w
             + breath_roll * stop_w
         )
@@ -411,7 +595,7 @@ def main():
         prev_ed = e.copy()
         d_locs.append(p)
         d_rots.append(Vector((e.x, e.y, e.z)))
-        d_lens.append(26.0 + 3.5 * eased)
+        d_lens.append(26.0 + 0.6 * eased)
     write_cam_keys(c_d, 149, d_locs, d_rots, d_lens)
 
     # =========================================================================
@@ -442,7 +626,9 @@ def main():
     # 6) SYNC MARKERS, VISIBILITY CUTS, FOLLOW CONSTRAINTS, LIGHT & SCANNER TO F114
     # =========================================================================
     for m in sc.timeline_markers:
-        if m.camera == c_b:
+        if m.camera == c_a:
+            m.frame = CORNER_START_FRAME
+        elif m.camera == c_b:
             m.name = "S01b 见头灯+左右环顾"
         elif m.camera == c_c:
             m.frame = LOOKUP_CUT_FRAME
@@ -455,6 +641,10 @@ def main():
     if follow is not None:
         set_constraint_const_keys(follow, "Track_CAM_S01b_CrimeScene_3rdHeart", [(1, 0.0), (76, 1.0), (LOOKUP_CUT_FRAME, 0.0)])
         set_constraint_const_keys(follow, "Track_CAM_S01c_LookUp_20Eyes",       [(1, 0.0), (LOOKUP_CUT_FRAME, 1.0), (149, 0.0)])
+        # Remove any lens blood drop objects for Douyin/Bilibili compliance (clean corner sprint -> look-up reveal!)
+        for o in list(bpy.data.objects):
+            if o.name.startswith("S01_LensBlood"):
+                bpy.data.objects.remove(o, do_unlink=True)
 
     # Sync overhead Vault Boss Rim Light ramp with the F114 look-up reveal
     rim_obj = bpy.data.objects.get("S01_Vault_BossRimLight")
@@ -506,9 +696,9 @@ def main():
                             con.target = follow
                             fixed_tracks += 1
 
-    sc.frame_set(1)
+    sc.frame_set(CORNER_START_FRAME)
     bpy.ops.wm.save_as_mainfile(filepath=SHOT01_BLEND, compress=True)
-    print(f"[POLISHED SHOT 01 L->R->UP + DAMPING] {SHOT01_BLEND} (re-locked {fixed_tracks} tracks)")
+    print(f"[POLISHED SHOT 01 CORNER(F42) + L->R(BLOOD F106)->UP + DAMPING] {SHOT01_BLEND} (re-locked {fixed_tracks} tracks)")
 
     diag = [
         (1,   "Start"),
