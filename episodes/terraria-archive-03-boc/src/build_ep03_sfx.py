@@ -44,7 +44,7 @@ SR = 48000
 FPS = 30.0
 
 SHOT_SPECS = [
-    ("S01", "shot01_sprint_hearts_reveal.blend",   186),
+    ("S01", "shot01_sprint_hearts_reveal.blend",   201),
     ("S02", "shot02_p1_swarm_grenade.blend",       375),
     ("S03", "shot03_p2_split_radar.blend",         180),
     ("S04", "shot04_shaft_4brains_combat.blend",   645),
@@ -210,10 +210,15 @@ def load_wav_file(path: Path, pitch_st: float = 0.0):
 
 
 def add_terraria(stem: StereoStem, name: str, t0: float, gain: float = 1.0,
-                 pan: float = 0.0, pitch_st: float = 0.0, reverb: float = 0.0, lp_hz: float = 0.0):
+                 pan: float = 0.0, pitch_st: float = 0.0, reverb: float = 0.0, lp_hz: float = 0.0,
+                 clarity_boost: bool = False):
     sl, sr_s = load_wav_file(TERRARIA_SFX_DIR / f"{name}.wav", pitch_st)
     if sl is None:
         return False
+    if clarity_boost or name.startswith("Roar"):
+        # Presence & sub-bite boost so Boss roars cut clearly through explosions & mobile speakers!
+        sl = sl * 1.15 + bp(sl, 900.0, 4200.0) * 0.55 + lp(sl, 180.0) * 0.35
+        sr_s = sr_s * 1.15 + bp(sr_s, 900.0, 4200.0) * 0.55 + lp(sr_s, 180.0) * 0.35
     if lp_hz > 20.0:
         sl = lp(sl, lp_hz)
         sr_s = lp(sr_s, lp_hz)
@@ -222,6 +227,25 @@ def add_terraria(stem: StereoStem, name: str, t0: float, gain: float = 1.0,
         sr_s = add_reverb(sr_s, decay=reverb)
     stem.add(t0, sl, sr_s, gain=gain, pan=pan)
     return True
+
+
+def synth_gasmask_breathing(rng, dur: float, rate_hz: float = 0.95, intensity: float = 1.0):
+    """Close-mic 1st-person gas-mask respirator breathing: crisp inhale valve hiss + warm rubber-cup exhale."""
+    n = max(64, int(dur * SR))
+    tt = np.arange(n) / SR
+    phase = (tt * rate_hz) % 1.0
+    # Inhale: 0.0..0.38 (sharp air intake + rubber valve flutter), Exhale: 0.44..0.88 (heavy chesty puff)
+    inh = np.where((phase >= 0.02) & (phase <= 0.38), np.maximum(0.0, np.sin(np.pi * (phase - 0.02) / 0.36)) ** 1.3, 0.0)
+    exh = np.where((phase >= 0.44) & (phase <= 0.88), np.maximum(0.0, np.sin(np.pi * (phase - 0.44) / 0.44)) ** 1.1, 0.0)
+    noise = rng.standard_normal(n)
+    # Inhale has crisp upper-mid filter hiss (700..3800 Hz) + slight nasal resonance
+    inh_sig = (bp(noise, 700, 3800) * 0.85 + bp(noise, 260, 750) * 0.45) * inh
+    # Exhale has deep warm mask-cup air blast (220..1800 Hz) + crisp valve click/flutter
+    exh_sig = (bp(noise, 220, 1850) * 1.05 + bp(noise, 1800, 4600) * 0.32) * exh
+    # Subtle micro-flutter on exhale valve
+    exh_sig *= (0.85 + 0.15 * np.sin(2 * np.pi * 24.0 * tt))
+    fade = np.minimum(1.0, tt / 0.15) * np.minimum(1.0, (dur - tt) / 0.20)
+    return np.tanh((inh_sig + exh_sig) * 1.15) * fade * intensity
 
 
 # =============================================================================
@@ -347,8 +371,8 @@ def synth_radar_beep(dur: float = 0.075, freq: float = 1860.0):
 # PER-SHOT CINEMA SFX COMPOSITIONS (EXACT FRAME-ACCURATE SYNC!)
 # =============================================================================
 def build_s01_stems():
-    """Shot 01 (F1..186 = 6.20s): Distant Scream + Sprint + Skid + L->R Glance + 20 Eyes + Yellow Card."""
-    dur = 186 / FPS
+    """Shot 01 (F1..201 = 6.70s): Distant Scream + Sprint + Skid + L->R Glance + 20 Eyes + Yellow Card."""
+    dur = 201 / FPS
     amb = StereoStem(dur, seed=3011)
     fol = StereoStem(dur, seed=3012)
     bos = StereoStem(dur, seed=3013)
@@ -386,19 +410,19 @@ def build_s01_stems():
     fol.add(f2t(99),  synth_head_whoosh(fol.rng, dur=0.34, intensity=0.72), gain=0.82, pan=0.38)   # Whip-glance RIGHT
     fol.add(f2t(114), synth_head_whoosh(fol.rng, dur=0.28, intensity=0.88), gain=0.92, pan=0.0)    # Explosive Whip UP!
 
-    # Subtle gas-mask sprint panting & horrified gasp from authentic human voice foley if present
+    # Close-mic gas-mask heavy sprint panting & horrified gasp (clear, intimate helmet-cam breathing!)
+    fol.add(f2t(42), synth_gasmask_breathing(fol.rng, dur=f2t(148) - f2t(42), rate_hz=1.25, intensity=0.82), gain=0.72)
     pant_l, pant_r = load_wav_file(EP02_VOICE_HOTFIX_DIR / "v09_pov_pant.wav", pitch_st=-1.0)
     if pant_l is not None:
-        # Sprint panting (F8..74)
-        n_p = min(len(pant_l), int(2.2 * SR))
-        env_p = np.minimum(1.0, np.arange(n_p) / (0.15 * SR)) * np.minimum(1.0, (n_p - np.arange(n_p)) / (0.25 * SR))
-        fol.add(f2t(8), bp(pant_l[:n_p], 280, 2600) * env_p, bp(pant_r[:n_p], 280, 2600) * env_p, gain=0.24)
+        n_p = min(len(pant_l), int(2.6 * SR))
+        env_p = np.minimum(1.0, np.arange(n_p) / (0.12 * SR)) * np.minimum(1.0, (n_p - np.arange(n_p)) / (0.20 * SR))
+        fol.add(f2t(42), bp(pant_l[:n_p], 280, 3400) * env_p, bp(pant_r[:n_p], 280, 3400) * env_p, gain=0.68)
     grunt_l, grunt_r = load_wav_file(EP02_VOICE_HOTFIX_DIR / "v08_pov_grunt.wav", pitch_st=1.0)
     if grunt_l is not None:
         # Startled sharp gasp on upward whip-tilt (F116)
-        n_g = min(len(grunt_l), int(0.42 * SR))
-        eg = np.minimum(1.0, np.arange(n_g) / (0.04 * SR)) * np.exp(-np.arange(n_g) / (0.18 * SR))
-        fol.add(f2t(116), bp(grunt_l[:n_g], 320, 3200) * eg, bp(grunt_r[:n_g], 320, 3200) * eg, gain=0.45)
+        n_g = min(len(grunt_l), int(0.45 * SR))
+        eg = np.minimum(1.0, np.arange(n_g) / (0.03 * SR)) * np.exp(-np.arange(n_g) / (0.20 * SR))
+        fol.add(f2t(116), bp(grunt_l[:n_g], 320, 3600) * eg, bp(grunt_r[:n_g], 320, 3600) * eg, gain=0.85)
 
     # Bio-scanner quiet nervous radar ticks during stop (F80..113)
     for fr_p in (81, 91, 101, 111):
@@ -430,20 +454,20 @@ def build_s01_stems():
         + bp(bos.rng.standard_normal(len(tr)), 900, 3800) * (0.25 + 0.25 * np.sin(2 * np.pi * 14.0 * tr)) * 0.28
     ) * np.minimum(1.0, tr / 0.14) * (0.45 + 0.55 * (tr / rev_d))
     bos.add(f2t(114), riser, riser * 0.94, gain=0.62)
-    add_terraria(bos, "Roar_2", f2t(116), gain=0.72, pan=0.0, pitch_st=-3.2, reverb=0.70)
+    add_terraria(bos, "Roar_2", f2t(116), gain=1.35, pan=0.0, pitch_st=-2.4, reverb=0.32)
 
-    # F180..186: VHS tear exit + 20-Creeper lunge roar straight into Shot 02!
+    # F196..201: VHS tear exit + 20-Creeper lunge roar straight into Shot 02!
     tv = np.arange(int(0.14 * SR)) / SR
     vhs = bp(bos.rng.standard_normal(len(tv)), 900, 6800) * np.exp(-tv * 28.0) * 0.72
-    bos.add(f2t(180), vhs, vhs * 0.95, gain=0.65)
-    add_terraria(bos, "Roar_0", f2t(181), gain=0.88, pitch_st=-2.2, reverb=0.58)
-    add_terraria(bos, "Roar_1", f2t(182), gain=0.62, pan=-0.35, pitch_st=-1.0, reverb=0.45)
-    add_terraria(bos, "Roar_1", f2t(183), gain=0.62, pan=0.35, pitch_st=0.5, reverb=0.45)
+    bos.add(f2t(196), vhs, vhs * 0.95, gain=0.65)
+    add_terraria(bos, "Roar_0", f2t(196), gain=1.42, pitch_st=-1.8, reverb=0.28)
+    add_terraria(bos, "Roar_1", f2t(197), gain=0.92, pan=-0.35, pitch_st=-1.0, reverb=0.25)
+    add_terraria(bos, "Roar_1", f2t(198), gain=0.92, pan=0.35, pitch_st=0.5, reverb=0.25)
 
-    # Duck cave ambience & boss bed sharply during Dave Yellow Freeze Card (F149..181) so Ch 4 hits clean!
-    amb.duck_window(f2t(149), f2t(181.5), level=0.08, xfade=0.025)
-    fol.duck_window(f2t(149), f2t(181.5), level=0.05, xfade=0.025)
-    bos.duck_window(f2t(149), f2t(180.5), level=0.08, xfade=0.025)
+    # Duck cave ambience & boss bed sharply during Dave Yellow Freeze Card (F149..196.5) so Ch 4 hits clean!
+    amb.duck_window(f2t(149), f2t(196.5), level=0.08, xfade=0.025)
+    fol.duck_window(f2t(149), f2t(196.5), level=0.05, xfade=0.025)
+    bos.duck_window(f2t(149), f2t(195.5), level=0.08, xfade=0.025)
 
     return amb, fol, bos
 
@@ -518,12 +542,15 @@ def build_s02_stems():
         add_terraria(bos, "NPC_Killed_1", f2t(fr_sh + 2), gain=0.62, pan=-pan_sh, pitch_st=float(bos.rng.uniform(-2.0, 1.5)), reverb=0.42)
         add_terraria(bos, "Item_17", f2t(fr_sh + 1), gain=0.35, pan=-pan_sh, pitch_st=-1.0)
 
-    # Brain teleport whoosh (F118)
-    add_terraria(bos, "Roar_2", f2t(118), gain=0.48, pan=0.22, pitch_st=1.5, reverb=0.55)
+    # Close-mic panicked gas-mask panting during S02 combat retreat + shocked gasp on visor slam
+    fol.add(f2t(4), synth_gasmask_breathing(fol.rng, dur=f2t(365) - f2t(4), rate_hz=1.35, intensity=0.76), gain=0.64)
+
+    # Brain teleport whoosh & roar (F118)
+    add_terraria(bos, "Roar_2", f2t(118), gain=1.05, pan=0.22, pitch_st=0.5, reverb=0.32)
 
     # Creeper dive screeches during retreat (F30, F164, F206, F255)
     for fr_c, p_c in ((30, 0.24), (164, 0.25), (206, 0.0), (255, 0.12)):
-        add_terraria(bos, "Roar_1", f2t(fr_c), gain=0.58, pan=p_c, pitch_st=float(bos.rng.uniform(-2.0, 0.5)), reverb=0.48)
+        add_terraria(bos, "Roar_1", f2t(fr_c), gain=0.95, pan=p_c, pitch_st=float(bos.rng.uniform(-1.5, 0.5)), reverb=0.28)
 
     # F286: GRENADE #1 DETONATION DOWN CORRIDOR — wipes all remaining 14 Creepers BEFORE reaching the closed gate!
     add_terraria(bos, "Item_14", f2t(286), gain=0.95, pitch_st=-2.2, reverb=0.65)
@@ -573,19 +600,23 @@ def build_s03_stems():
     sparks = bp(sp_imp, 2600, 9200) * np.exp(-tcab * 1.4) * 3.2
     fol.add(f2t(121), cable + sparks, cable * 0.94 + sparks * 0.85, gain=0.68)
 
-    # Ch 3: P2 Brain Split (F18..52) + Giant Heartbeat + Split-Brain Slams Closed Bars (F86)!
+    # Close-mic terrified gas-mask panting inside elevator cage (S03)
+    fol.add(f2t(4), synth_gasmask_breathing(fol.rng, dur=f2t(145) - f2t(4), rate_hz=1.42, intensity=0.84), gain=0.72)
+
+    # Ch 3: P2 Brain Split (F18..52) + Giant Heartbeat + Split-Brain Slams Closed Bars (F84..86)!
     bos.add(f2t(18), synth_wet_flesh_tear(bos.rng, dur=1.25), gain=0.94, pan=0.0)
-    add_terraria(bos, "Dig_1", f2t(22), gain=0.72, pitch_st=-6.5, reverb=0.55)
-    add_terraria(bos, "Dig_2", f2t(30), gain=0.75, pitch_st=-7.5, reverb=0.55)
-    add_terraria(bos, "Roar_0", f2t(32), gain=0.96, pitch_st=-2.6, reverb=0.68)
+    add_terraria(bos, "Dig_1", f2t(22), gain=0.72, pitch_st=-6.5, reverb=0.40)
+    add_terraria(bos, "Dig_2", f2t(30), gain=0.75, pitch_st=-7.5, reverb=0.40)
+    add_terraria(bos, "Roar_0", f2t(32), gain=1.48, pitch_st=-2.0, reverb=0.30)
 
     for fr_hb in (34, 52, 70, 90, 108):
-        bos.add(f2t(fr_hb), synth_heartbeat(0.55, 48.0), gain=0.78)
+        bos.add(f2t(fr_hb), synth_heartbeat(0.55, 48.0), gain=0.82)
 
-    # F86: Enraged Split-Brain SLAMS violently against the closed steel bars!
-    bos.add(f2t(86), synth_steel_gate_slam(bos.rng), gain=0.88, pan=0.0)
-    add_terraria(bos, "NPC_Hit_1", f2t(86), gain=0.72, pitch_st=-4.5, reverb=0.48)
-    add_terraria(bos, "Roar_2", f2t(124), gain=0.62, pitch_st=-2.8, reverb=0.68)
+    # F84..86: Enraged Split-Brain SLAMS violently against the closed steel bars + point-blank Boss ROAR!
+    bos.add(f2t(84), synth_steel_gate_slam(bos.rng), gain=1.05, pan=0.0)
+    add_terraria(bos, "Roar_0", f2t(84), gain=1.55, pitch_st=-1.4, reverb=0.25)
+    add_terraria(bos, "NPC_Hit_1", f2t(86), gain=0.82, pitch_st=-4.5, reverb=0.35)
+    add_terraria(bos, "Roar_2", f2t(120), gain=1.18, pitch_st=-2.2, reverb=0.32)
 
     return amb, fol, bos
 
@@ -625,10 +656,13 @@ def build_s04_stems():
     whistle = (np.sin(2 * np.pi * np.cumsum(f_wh) / SR) * 0.14 + bp(fol.rng.standard_normal(len(tw)), 500, 2400) * 0.42) * np.sin(np.pi * tw / tw_d)
     fol.add(f2t(362), whistle, gain=0.52)
 
+    # Close-mic tense rapid gas-mask breathing during S04 shaft combat
+    fol.add(f2t(4), synth_gasmask_breathing(fol.rng, dur=f2t(487) - f2t(4), rate_hz=1.28, intensity=0.72), gain=0.60)
+
     # Ch 3: 4 Brains Phase Through Walls (2x2 Square) + On Fire! Blaze + Grenade #2 Knockback Boom + Solidify Charge!
     # F14..36: 4 Brains phasing through shaft walls in 2x2 square formation (spatial stereo surround!)
-    for fr_p, pan_p, pst in ((14, -0.65, -2.0), (20, 0.65, -3.2), (26, 0.0, -4.0)):
-        add_terraria(bos, "Roar_2", f2t(fr_p), gain=0.58, pan=pan_p, pitch_st=pst, reverb=0.72)
+    for fr_p, pan_p, pst in ((14, -0.65, -1.8), (20, 0.65, -2.6), (26, 0.0, -3.2)):
+        add_terraria(bos, "Roar_2", f2t(fr_p), gain=1.18, pan=pan_p, pitch_st=pst, reverb=0.34)
 
     # Rhythmic 4-brain quad heartbeat across S04a/b (F38..385)
     for fr_hb in range(38, 385, 28):
@@ -653,14 +687,14 @@ def build_s04_stems():
     ) * np.minimum(1.0, tf / 0.12) * dist_env
     bos.add(f2t(176), fire_roar, fire_roar * 0.94, gain=0.52)
     # Ignition burst + agonized Boss roar!
-    add_terraria(bos, "Item_14", f2t(176), gain=0.62, pitch_st=2.5, reverb=0.52)
-    add_terraria(bos, "Roar_0", f2t(178), gain=0.88, pitch_st=0.5, reverb=0.65)
+    add_terraria(bos, "Item_14", f2t(176), gain=0.72, pitch_st=2.5, reverb=0.35)
+    add_terraria(bos, "Roar_0", f2t(178), gain=1.48, pitch_st=0.4, reverb=0.30)
 
     # F394: GRENADE #2 MASSIVE KNOCKBACK DETONATION (`8 · Very strong`)!
-    add_terraria(bos, "Item_14", f2t(394), gain=1.00, pitch_st=-2.5, reverb=0.72)
+    add_terraria(bos, "Item_14", f2t(394), gain=1.00, pitch_st=-2.5, reverb=0.55)
     bos.add(f2t(394), synth_grenade_boom(bos.rng, dur=2.9, intensity=1.0, shrapnel_metal=0.75), gain=0.98)
-    add_terraria(bos, "NPC_Hit_1", f2t(396), gain=0.82, pitch_st=-5.0, reverb=0.62)
-    add_terraria(bos, "Roar_0", f2t(402), gain=0.75, pitch_st=-4.2, reverb=0.76)
+    add_terraria(bos, "NPC_Hit_1", f2t(396), gain=0.88, pitch_st=-5.0, reverb=0.42)
+    add_terraria(bos, "Roar_0", f2t(402), gain=1.35, pitch_st=-3.5, reverb=0.38)
 
     # F485..645: 3 Ghosts rapidly solidify + enraged burning Real Brain rockets back up scraping iron bars!
     t_ch_d = f2t(645) - f2t(485)
@@ -723,11 +757,13 @@ def build_s05_stems():
     hiss = bp(fol.rng.standard_normal(len(t_br)), 1600, 7800) * np.exp(-t_br * 5.2) * 0.65
     fol.add(f2t(140), hiss, hiss * 0.92, gain=0.55)
 
+    # S05 Exhausted, ragged, super-clear close-mic gas-mask breathing in the cold surface rain (F142..358)!
+    fol.add(f2t(142), synth_gasmask_breathing(fol.rng, dur=f2t(359) - f2t(142), rate_hz=0.78, intensity=0.96), gain=0.86)
     pant_l, pant_r = load_wav_file(EP02_VOICE_HOTFIX_DIR / "v09_pov_pant.wav", pitch_st=-2.0)
     if pant_l is not None:
-        n_p = min(len(pant_l), int(4.2 * SR))
-        env_p = np.minimum(1.0, np.arange(n_p) / (0.25 * SR)) * np.minimum(1.0, (n_p - np.arange(n_p)) / (0.45 * SR))
-        fol.add(f2t(162), bp(pant_l[:n_p], 260, 2400) * env_p, bp(pant_r[:n_p], 260, 2400) * env_p, gain=0.38, pan=-0.12)
+        n_p = min(len(pant_l), int(6.8 * SR))
+        env_p = np.minimum(1.0, np.arange(n_p) / (0.20 * SR)) * np.minimum(1.0, (n_p - np.arange(n_p)) / (0.35 * SR))
+        fol.add(f2t(152), bp(pant_l[:n_p], 260, 3400) * env_p, bp(pant_r[:n_p], 260, 3400) * env_p, gain=0.82, pan=-0.08)
 
     # Ch 3: F1..48 Scraping roar suddenly CHOKES OFF at -38m -> Abyss sink groan -> F245..358 Ichor Ooze + Crimson Vein Spread + HUD Alert -> F360 KNIFE BEEP!
     # F1..48: Last frantic roar & bar scrape before hitting -38m concrete boundary

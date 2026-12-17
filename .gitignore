@@ -33,3 +33,11 @@ episodes/*/*_preview.blend
 
 # Large merged master blend (~96MB, close to GitHub 100MB limit; regenerate in 13s via rebuild_win.bat --master)
 episodes/terraria-archive-03-boc/EP03_master_all_shots.blend
+
+# Local caches, generated HUD sequences, large rendered MP4 videos & raw EP01 master (>100MB)
+.cache/
+episodes/terraria-archive-03-boc/assets/textures/ep03_ui/rec_hud/
+episodes/terraria-archive-03-boc/assets/textures/ep03_ui/rec_hud_30fps/
+episodes/*/covers/raw/
+episodes/*/video/*.mp4
+episodes/terraria-archive-01-eoc/master_forest_v2.blend

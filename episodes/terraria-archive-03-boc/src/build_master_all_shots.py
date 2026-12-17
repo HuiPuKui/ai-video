@@ -664,10 +664,17 @@ def main():
                 tag_v = item.get("shot")
                 if tag_v not in shot_offset_map:
                     continue
+                # User requested removing the final "已出异常区安全了" dispatch voice line
+                if "dispatch_safe" in str(item.get("id", "")) or "dispatch_safe" in str(item.get("wav", "")):
+                    continue
                 vp = os.path.join(voice_dir, item["wav"])
                 if os.path.isfile(vp):
                     st = strips.new_sound(f"EP03_VOICE_{item['id']}", vp, 5, int(item["frame"]) + shot_offset_map[tag_v])
-                    st.volume = float(item.get("volume", 1.35))
+                    vol = float(item.get("volume", 1.35))
+                    # Boost Lao Zhao's scream cleanly without phone-speaker distortion
+                    if "laozhao" in str(item.get("id", "")).lower():
+                        vol = 1.95
+                    st.volume = vol
                     st.show_waveform = True
                     if st.sound:
                         try:
@@ -676,11 +683,187 @@ def main():
                             pass
                     n_strips += 1
 
+        # Channel 7: Official Terraria `Underground Crimson` BGM (cuts to dead silence at final black dossier card!)
+        bgm_mp3 = os.path.join(EP_DIR, "audio", "bgm_terraria_underground_crimson.mp3")
+        if os.path.isfile(bgm_mp3):
+            s05_info = shot_meta[4]
+            bgm_end = min(total_frames, s05_info["offset"] + 363)
+            st_bgm = strips.new_sound("EP03_BGM_UndergroundCrimson", bgm_mp3, 7, 1)
+            st_bgm.frame_final_end = bgm_end + 1
+            st_bgm.volume = 0.36
+            st_bgm.show_waveform = True
+            if st_bgm.sound:
+                try:
+                    st_bgm.sound.pack()
+                except Exception:
+                    pass
+            n_strips += 1
+
         master_sc.use_audio = True
         master_sc.use_audio_scrub = True
         master_sc.sync_mode = 'AUDIO_SYNC'
         master_sc.render.use_sequencer = True
-        print(f"  [AUDIO] Attached & packed {n_strips} VSE sound strips (Ch1 Ambience / Ch2 Foley / Ch3 BossCombat / Ch4 BossCard / Ch5 AI Voices)")
+        print(f"  [AUDIO] Attached & packed {n_strips} VSE sound strips (Ch1 Ambience / Ch2 Foley / Ch3 BossCombat / Ch4 BossCard / Ch5 AI Voices / Ch7 Crimson BGM)")
+
+    # Attach Persistent 1998 Bodycam REC HUD (`● REC 01:42:xx`) via Blender 5.3 Compositor `AlphaOver`!
+    rec_dir = os.path.join(EP_DIR, "assets", "textures", "ep03_ui", "rec_hud_30fps")
+    rec_first = os.path.join(rec_dir, "rec_0001.png")
+    if os.path.isfile(rec_first):
+        s05_info = shot_meta[4]
+        hud_end = min(total_frames, s05_info["offset"] + 363)
+        cnt = getattr(master_sc, "compositing_node_group", None)
+        if cnt is None and hasattr(master_sc, "compositing_node_group"):
+            cnt = bpy.data.node_groups.new("EP03_REC_HUD_Comp", "CompositorNodeTree")
+            master_sc.compositing_node_group = cnt
+        elif cnt is None and hasattr(master_sc, "node_tree"):
+            master_sc.use_nodes = True
+            cnt = master_sc.node_tree
+        if cnt is not None:
+            cnt.nodes.clear()
+            if hasattr(cnt, "interface"):
+                has_out = any(it.in_out == "OUTPUT" for it in cnt.interface.items_tree)
+                if not has_out:
+                    cnt.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+            rl = cnt.nodes.new("CompositorNodeRLayers")
+            rl.scene = master_sc
+            img_node = cnt.nodes.new("CompositorNodeImage")
+            im_seq = bpy.data.images.load(rec_first, check_existing=False)
+            im_seq.source = "SEQUENCE"
+            img_node.image = im_seq
+            img_node.frame_duration = 1680
+            img_node.frame_start = 1
+            img_node.frame_offset = 0
+            img_node.use_cyclic = False
+            img_node.use_auto_refresh = True
+
+            sc_node = cnt.nodes.new("CompositorNodeScale")
+            if hasattr(sc_node, "space"):
+                sc_node.space = "RENDER_SIZE"
+            elif "Type" in sc_node.inputs:
+                sc_node.inputs["Type"].default_value = "Render Size"
+            if hasattr(sc_node, "frame_method"):
+                sc_node.frame_method = "STRETCH"
+            elif "Frame Type" in sc_node.inputs:
+                sc_node.inputs["Frame Type"].default_value = "Stretch"
+            cnt.links.new(img_node.outputs["Image"], sc_node.inputs["Image"])
+
+            ao = cnt.nodes.new("CompositorNodeAlphaOver")
+            fac_in = ao.inputs.get("Factor") or ao.inputs.get("Fac") or ao.inputs[0]
+            if fac_in is not None:
+                fac_in.default_value = 1.0
+                fac_in.keyframe_insert(data_path="default_value", frame=1)
+                fac_in.default_value = 1.0
+                fac_in.keyframe_insert(data_path="default_value", frame=hud_end)
+                fac_in.default_value = 0.0
+                fac_in.keyframe_insert(data_path="default_value", frame=hud_end + 1)
+            bg_in = ao.inputs.get("Background") or ao.inputs[1]
+            fg_in = ao.inputs.get("Foreground") or ao.inputs[2]
+            cnt.links.new(rl.outputs["Image"], bg_in)
+            cnt.links.new(sc_node.outputs["Image"], fg_in)
+
+            out_n = cnt.nodes.new("NodeGroupOutput") if hasattr(cnt, "interface") else cnt.nodes.new("CompositorNodeComposite")
+            cnt.links.new(ao.outputs["Image"], out_n.inputs[0])
+            print(f"  [REC HUD] Composited 1998 Bodycam REC HUD (F1..F{hud_end}, hidden on final black dossier card!)")
+
+    # Unify ALL shot cameras into ONE SINGLE MASTER ONE-TAKE CAMERA (`CAM_EP03_OneTake_Master`)
+    # inside this single `.blend` file (ZERO camera markers, smooth continuous blends across same-set transitions!)
+    import math
+    from mathutils import Vector, Euler
+
+    markers_sorted = sorted(list(master_sc.timeline_markers), key=lambda m: m.frame)
+    cam_data = bpy.data.cameras.new("CAM_EP03_OneTake_Master_Data")
+    cam_data.clip_start = 0.05
+    cam_data.clip_end = 500.0
+    cam_master = bpy.data.objects.new("CAM_EP03_OneTake_Master", cam_data)
+    master_sc.collection.objects.link(cam_master)
+
+    # Sample active marker camera world transform (using QUATERNIONS so ZERO 180/360 Euler roll!) & lens
+    locs = []
+    quats = []
+    lens_vals = []
+    active_cam_names = []
+    for f in range(1, total_frames + 1):
+        master_sc.frame_set(f)
+        cur_cam = first_cam
+        for m in markers_sorted:
+            if m.frame <= f and m.camera is not None:
+                cur_cam = m.camera
+        mw = cur_cam.matrix_world
+        locs.append(mw.translation.copy())
+        quats.append(mw.to_quaternion())
+        lens_vals.append(float(cur_cam.data.lens) if cur_cam.data else 24.0)
+        active_cam_names.append(cur_cam.name)
+
+    # Detect world-origin coordinate jumps (> 4.0m) or yellow boss card freeze
+    hard_origin_jumps = set()
+    for i in range(1, total_frames):
+        if (locs[i] - locs[i - 1]).length > 4.0 or "BossCard" in active_cam_names[i] or "BossCard" in active_cam_names[i - 1]:
+            hard_origin_jumps.add(i)
+
+    # Smooth any same-set camera marker handoffs using shortest-path QUATERNION SLERP (never rolls!)
+    for i in range(1, total_frames):
+        if active_cam_names[i] != active_cam_names[i - 1] and i not in hard_origin_jumps:
+            w = 6
+            i0 = max(0, i - w)
+            i1 = min(total_frames - 1, i + w)
+            if not any(k in hard_origin_jumps for k in range(i0 + 1, i1 + 1)):
+                p0, p1 = locs[i0].copy(), locs[i1].copy()
+                q0, q1 = quats[i0].copy(), quats[i1].copy()
+                if q0.dot(q1) < 0.0:
+                    q1 = -q1
+                l0, l1 = lens_vals[i0], lens_vals[i1]
+                span = float(i1 - i0)
+                for k in range(i0 + 1, i1):
+                    t = (k - i0) / span
+                    s = t * t * (3.0 - 2.0 * t)
+                    locs[k] = p0.lerp(p1, s)
+                    quats[k] = q0.slerp(q1, s)
+                    lens_vals[k] = l0 + (l1 - l0) * s
+
+    # Convert quaternions to continuous compatible Euler angles (resetting compatibility only on hard_origin_jumps)
+    u_eulers = [quats[0].to_euler("XYZ")]
+    for i in range(1, total_frames):
+        if i in hard_origin_jumps:
+            u_eulers.append(quats[i].to_euler("XYZ"))
+        else:
+            u_eulers.append(quats[i].to_euler("XYZ", u_eulers[-1]))
+
+    # Keyframe single master camera across 1..total_frames
+    for i in range(total_frames):
+        f = i + 1
+        cam_master.location = locs[i]
+        cam_master.rotation_euler = u_eulers[i]
+        cam_data.lens = lens_vals[i]
+        cam_master.keyframe_insert(data_path="location", frame=f)
+        cam_master.keyframe_insert(data_path="rotation_euler", frame=f)
+        cam_data.keyframe_insert(data_path="lens", frame=f)
+
+    # Set CONSTANT interpolation strictly on the frame BEFORE a world-origin jump so there is ZERO fly-through
+    if cam_master.animation_data and cam_master.animation_data.action:
+        for fc in iter_action_fcurves(cam_master.animation_data.action):
+            for kp in fc.keyframe_points:
+                f_idx = int(round(kp.co[0]))
+                if f_idx in hard_origin_jumps:
+                    kp.interpolation = "CONSTANT"
+            fc.update()
+
+    # Clear all old multi-camera cut markers -> true single-camera master!
+    for m in list(master_sc.timeline_markers):
+        master_sc.timeline_markers.remove(m)
+    master_sc.camera = cam_master
+    first_cam = cam_master
+
+    # Sanity check: verify NO 180/360 barrel roll across ALL live-action frames (before S05 collapse)!
+    bad_rolls = []
+    for f in range(1, min(total_frames, shot_meta[4]["shot_start"]) + 1):
+        master_sc.frame_set(f)
+        cam_right = cam_master.matrix_world.to_3x3() @ Vector((1, 0, 0))
+        roll_deg = abs(math.degrees(math.asin(max(-1.0, min(1.0, cam_right.z)))))
+        if roll_deg > 30.0:
+            bad_rolls.append((f, round(roll_deg, 1)))
+    print(f"  [ONE-TAKE MASTER CAM] Baked single camera '{cam_master.name}' across F1..F{total_frames} (0 markers, bad_rolls={len(bad_rolls)})")
+    if bad_rolls:
+        print(f"  [WARN ROLL] {bad_rolls[:10]}")
 
     master_sc.frame_set(1)
     if bpy.context.window:
