@@ -39,5 +39,11 @@ episodes/terraria-archive-03-boc/EP03_master_all_shots.blend
 episodes/terraria-archive-03-boc/assets/textures/ep03_ui/rec_hud/
 episodes/terraria-archive-03-boc/assets/textures/ep03_ui/rec_hud_30fps/
 episodes/*/covers/raw/
+episodes/*/raw/
 episodes/*/video/*.mp4
+episodes/*/video/*.mkv
 episodes/terraria-archive-01-eoc/master_forest_v2.blend
+
+# C# / .NET / tModLoader build outputs
+bin/
+obj/
