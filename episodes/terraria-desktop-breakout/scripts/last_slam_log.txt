@@ -1,0 +1,119 @@
+﻿=== Real Native Window Squeeze Controller (Zero Clipping / Zero Snap-Back) ===
+Target : HWND=0x420C42 PID=42336 Class=SDL_app Title=泰拉瑞亚：也试试饥荒吧！
+Origin : Pos=(284,104) Window=1530x905 Client=1514x866 (ChromeH=39px)
+
+Global Hotkeys (you can click INSIDE Terraria and play while pressing these!):
+  [F2]  Fast SLAM to flat (0.18s -> ~70px) & LOCK (will NOT auto-restore)
+  [F3]  Fast 3-HIT HYDRAULIC CRUSH (55% -> 24% -> ~70px) & LOCK
+  [F4]  Fast RESTORE to original size (0.20s)
+  [F5]  Quick Demo: Fast Slam -> Hold 0.8s -> Fast Restore
+  [F6]  Restore window & Exit
+
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F3] 3-Hit Hydraulic Crush -> LOCKED!
+  [Hit 1] Window=1530x498 (Top=308) | Client=1514x459
+  [Hit 2] Window=1530x217 (Top=448) | Client=1514x178
+  [Hit 3 (LOCKED)] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x10071 (Top=-4507) | Client=1514x10032
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+  [Guard] Blocked Terraria snap-back attempt #1 (tried 1530x759 -> pinned back to 1530x69)
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F3] 3-Hit Hydraulic Crush -> LOCKED!
+  [Hit 1] Window=1530x498 (Top=308) | Client=1514x459
+  [Hit 2] Window=1530x217 (Top=448) | Client=1514x178
+  [Hit 3 (LOCKED)] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F5] Fast Slam -> Hold 0.8s -> Fast Restore
+  [Slammed] Window=1530x69 (Top=522) | Client=1514x30
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F5] Fast Slam -> Hold 0.8s -> Fast Restore
+  [Slammed] Window=1530x69 (Top=522) | Client=1514x30
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F5] Fast Slam -> Hold 0.8s -> Fast Restore
+  [Slammed] Window=1530x69 (Top=522) | Client=1514x30
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F2] Fast Slam -> LOCKED!
+  [Slammed & Locked] Window=1530x69 (Top=522) | Client=1514x30
+[F4] Fast Restore!
+  [Restored] Window=1530x905 (Top=104) | Client=1514x866
+[F6] Exiting & Restoring...
+Final snap-back blocks: 1

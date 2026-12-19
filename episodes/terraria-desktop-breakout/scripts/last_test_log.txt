@@ -1,0 +1,22 @@
+﻿=== Found tModLoader Window ===
+HWND   : 0x420C42 (PID=42336)
+Title  : 泰拉瑞亚：也试试饥荒吧！
+Window : (284,104)-(1814,1009) Size=1530x905
+Client : 1514x866 Origin=(292,135)
+Style  : 0x16CF0000  ExStyle: 0x00000110
+
+Starting simultaneous top+bottom center squeeze in 2 seconds...
+=== TEST 1: SetWindowPos Top & Bottom -> Center (origH -> 100px) ===
+  [Step 30/90 requested H=637] Window=(284,238)-(1814,875) 1530x637 | Client=1514x598
+  [Step 60/90 requested H=368] Window=(284,372)-(1814,740) 1530x368 | Client=1514x329
+  [Step 90/90 requested H=100] Window=(284,506)-(1814,606) 1530x100 | Client=1514x61
+  [1.2s after TEST 1 stopped (check snap-back)] Window=(284,506)-(1814,606) 1530x100 | Client=1514x61
+
+=== TEST 2: SetWindowRgn Top & Bottom -> Center (down to 80px horizontal slit) ===
+  [TEST 2 Peak] Clipped region Y=[412 .. 493] visible height=81px
+
+=== TEST 3: SetWindowRgn All 4 Sides -> Center Box (140x80 around player!) ===
+  [TEST 3 Peak] Clipped center box=140x81px
+
+=== Restoring original tModLoader window ===
+  [Restored] Window=(284,104)-(1814,1009) 1530x905 | Client=1514x866
