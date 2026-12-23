@@ -1,0 +1,15 @@
+Projectiles: {
+	DesktopFileProjectile.DisplayName: Desktop File Projectile
+	SpatManaStarProjectile.DisplayName: Spat Mana Star
+	RegurgitatedHeartProjectile.DisplayName: Regurgitated Heart
+}
+
+Keybinds: {
+	EocForcePhase2.DisplayName: EoC: Force Phase 2
+	EocEatHearts.DisplayName: EoC: Eat Top-Right Heart UI
+	EocEatManaSpit.DisplayName: EoC: Eat & Spit Mana Star
+	EocDashPlayer.DisplayName: EoC: Roar & Dash Player
+	EocRecycleBin.DisplayName: EoC: Recycle Bin Vanish
+	EocReset.DisplayName: EoC: Reset & Restore UI
+	EocRetch.DisplayName: EoC: Stop & Retch Eaten Heart
+}

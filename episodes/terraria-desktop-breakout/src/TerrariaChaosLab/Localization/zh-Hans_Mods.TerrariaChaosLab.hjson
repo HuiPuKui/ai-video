@@ -1,0 +1,15 @@
+Projectiles: {
+	DesktopFileProjectile.DisplayName: 桌面文件
+	SpatManaStarProjectile.DisplayName: 被吐出的魔力星
+	RegurgitatedHeartProjectile.DisplayName: 被甩出的心心
+}
+
+Keybinds: {
+	EocForcePhase2.DisplayName: 克眼：强制进二阶段
+	EocEatHearts.DisplayName: 克眼：吃右上角心心 UI
+	EocEatManaSpit.DisplayName: 克眼：吃魔力星并吐向玩家
+	EocDashPlayer.DisplayName: 克眼：触发音效冲向玩家
+	EocRecycleBin.DisplayName: 克眼：模拟拖入回收站消失
+	EocReset.DisplayName: 克眼：重置并恢复心心与魔力星
+	EocRetch.DisplayName: 克眼：停下干呕并吐出心心
+}

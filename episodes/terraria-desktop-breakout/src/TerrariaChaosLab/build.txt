@@ -1,0 +1,3 @@
+displayName = TerrariaChaosLab
+author = 冰冷酒
+version = 0.3

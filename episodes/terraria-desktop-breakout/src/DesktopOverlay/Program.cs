@@ -79,7 +79,7 @@ internal static class Program
 
     // Hotkey edge trackers (F1..F12 + Numpad 0..9 + Multiply/Decimal/Subtract/Add)
     private static bool _pF1, _pF2, _pF3, _pF4, _pF5, _pF6, _pF7, _pF8, _pF9, _pF10, _pF11, _pF12;
-    private static bool _pN0, _pN1, _pN2, _pN3, _pN4, _pN5, _pN6, _pN7, _pN8, _pN9, _pNMul, _pNDot, _pNSub, _pNAdd;
+    private static bool _pN0, _pN1, _pN2, _pN3, _pN4, _pN5, _pN6, _pN7, _pN8, _pN9, _pNMul, _pNDot, _pNSub, _pNAdd, _pNDiv;
 
     private static bool IsKeyPressedEdge(int vk, ref bool prevDown)
     {
@@ -139,14 +139,25 @@ internal static class Program
         }
     }
 
-    private static unsafe void Main()
+    private static unsafe void Main(string[] args)
     {
+        if (args.Any(a => a.Equals("--cmd-takeover", StringComparison.OrdinalIgnoreCase)))
+        {
+            PrimeDesktopGags.RunCmdTakeoverMode(args);
+            return;
+        }
+
+        bool launchPrime = args.Any(a => a.Equals("--prime", StringComparison.OrdinalIgnoreCase));
         Win32.EnablePerMonitorDpi();
         Win32.timeBeginPeriod(1);
 
-        Console.Title = "Terraria Desktop Breakout Director (EP01 Full Choreography)";
+        Console.Title = launchPrime
+            ? "EP03 机械骷髅王 Desktop Breakout Director"
+            : "Terraria Desktop Breakout Director (EP01/EP02)";
         Console.WriteLine("================================================================");
-        Console.WriteLine("  Terraria Desktop Breakout Director — Real Win11 Choreography  ");
+        Console.WriteLine(launchPrime
+            ? "  EP03 机械骷髅王 (Skeletron Prime 4-Arm) — 独立启动模式        "
+            : "  Terraria Desktop Breakout Director — Real Win11 Choreography  ");
         Console.WriteLine("================================================================");
         Console.WriteLine("Looking for running tModLoader window (SDL_app)...");
 
@@ -173,27 +184,40 @@ internal static class Program
         Console.WriteLine($"Found tModLoader: HWND=0x{tmlHwnd.ToInt64():X} PID={tmlPid} Title='{tmlTitle}'");
         Console.WriteLine($"Target Monitor  : ({mon.Left},{mon.Top}) {mon.Width}x{mon.Height} -> Overlay {ovW}x{ovH}");
         Console.WriteLine();
-        Console.WriteLine("--- ONE-TIME PREP (NumLock ON) ---");
-        Console.WriteLine("  [Num + / Num 8 / F9]  Create/Restore 3 harmless dummy files on Desktop!");
-        Console.WriteLine("  [Num 9 / F10]         Calibrate 3 file icons (press F10/Num9 while hovering each of 3 files)");
-        Console.WriteLine();
-        Console.WriteLine("--- AUTO DIRECTOR SCRIPT (PRESS [Num * / F1] ONCE — FULL 60s 9-ACT SHOW!) ---");
-        Console.WriteLine("  [Num * / F1]  Start/Stop 60s script: Breakout -> Slam -> File1 -> Shake -> Dual -> 2-Dodge+RipX -> Crush -> Taunt!");
-        Console.WriteLine();
-        Console.WriteLine("--- MANUAL ONE-KEY FILMING (optional: press [Num 0] step by step) ---");
-        Console.WriteLine("  [Num 0]  Advance to NEXT act automatically (1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8!)");
-        Console.WriteLine();
-        Console.WriteLine("--- DIRECT HOTKEYS (rehearsal / retake any single beat) ---");
-        Console.WriteLine("  [Num 1 / F2]  Breakout! (100% vanilla Skeletron AI)");
-        Console.WriteLine("  [Num 2 / F4]  Single-hand throw: 高数作业.txt (-88 dmg!)");
-        Console.WriteLine("  [Num 3 / F7]  DUAL-hand throw: 神秘压缩包.zip (-120) THEN 毕业论文 (-160)!");
-        Console.WriteLine("  [Num 4 / F11] Dodge window + rip real X button! (free cursor, also auto near X)");
-        Console.WriteLine("  [Num 5 / F5]  Toggle neon 3px Win32/Boss Debug HUD");
-        Console.WriteLine("  [Num 6 / F3]  Smooth LEFT-CLAW 3-Press Crush: -55 -> -110 -> KILL -> auto restore window!");
-        Console.WriteLine("  [Num 7 / F8]  Create 菜就多练.txt + zoomed Notepad taunt (arms mouse ragdoll!)");
-        Console.WriteLine("  [Num . / F12] Reset & auto-recreate dummy files (resets [Num 0] back to Step 1)");
-        Console.WriteLine("  [Num - / F6]  Restore everything & Exit Overlay");
-        Console.WriteLine();
+        if (launchPrime)
+        {
+            Console.WriteLine("--- 首次准备（只做一次，记住你底部 HERO 模组 3 个按钮位置）---");
+            Console.WriteLine("  [Num 9 / F10] 依次按 3 下校准 HERO 模组：");
+            Console.WriteLine("     1/3 鼠标悬停在【无敌模式(红心+)】图标上按 Num 9");
+            Console.WriteLine("     2/3 鼠标悬停在【时间菜单】图标上按 Num 9");
+            Console.WriteLine("     3/3 点开时间菜单，鼠标悬停在【白天/正午】按钮上按 Num 9");
+            Console.WriteLine();
+            Console.WriteLine("--- EP03 机械骷髅王 42秒终极整活版快捷键（拔任务栏扣图标掰断 + 20弹窗上层合窗 + 狂摔游戏窗报仇！）---");
+            Console.WriteLine("  [Num * / F1]  一键全流程：4手破窗 -> 斜劈炮轰 -> 拔真Win11任务栏扣3个真图标直线砸你(可躲!) -> 掰断任务栏两截砸你 -> 点无敌爆20错乱弹窗(不消失!) -> 在弹窗最上层拍合窗口 -> 拎起游戏窗狂摔3次报骷髅王之仇 -> 戳关无敌&调白天精准贴脸狂暴秒杀 -> 撞碎「下个就是你」冲出屏幕！");
+            Console.WriteLine("  [Num 1 / F2]  单段 Beat 1：4手破窗而出（原版 AI + 真实 BoneArm2）");
+            Console.WriteLine("  [Num 2 / F4]  单段 Beat 2：斜劈两半 + 炮轰右窗 -> 拔任务栏扣 3 真图标 + 掰断扔两截（全直线可躲，命中真掉血！）");
+            Console.WriteLine("  [Num 3 / F7]  手动在弹窗上层把裂开的两半窗口与任务栏拍合还原");
+            Console.WriteLine("  [Num 4 / F11] 单段 Beat 3：蓝屏 + 20 全屏错乱弹窗(留底层不消失) -> 上层合窗 -> 狂摔游戏窗 3 次 -> 进大结局");
+            Console.WriteLine("  [Num 5 / F5]  单段 Beat 4：戳 HERO 关无敌 -> 调白天精准贴脸狂暴撞死 -99999");
+            Console.WriteLine("  [Num 6 / F3]  单段 Beat 5：终极裸眼 3D 冲出屏幕碎玻璃怼脸黑屏");
+            Console.WriteLine("  [Num 7 / F8]  大结局连发（狂摔窗口 -> 关无敌调白天贴脸撞死 -> 弹「别看了，下个就是你」-> 直接撞碎弹窗冲出屏幕！）");
+            Console.WriteLine("  [Num . / F12] 一键重置（还原完整窗口 + 100% 还原真实 Win11 任务栏 + 关弹窗 + 还原原壁纸 + 清 Boss）");
+            Console.WriteLine("  [Num - / F6]  全部安全还原并退出");
+            Console.WriteLine();
+        }
+        else
+        {
+            Console.WriteLine("--- ONE-TIME PREP (NumLock ON) ---");
+            Console.WriteLine("  [Num + / Num 8 / F9]  Create/Restore 3 harmless dummy files on Desktop!");
+            Console.WriteLine("  [Num 9 / F10]         Calibrate 3 file icons (press F10/Num9 while hovering each of 3 files)");
+            Console.WriteLine();
+            Console.WriteLine("--- AUTO DIRECTOR SCRIPT (PRESS [Num * / F1] ONCE — FULL 60s 9-ACT SHOW!) ---");
+            Console.WriteLine("  [Num * / F1]  Start/Stop 60s script: Breakout -> Slam -> File1 -> Shake -> Dual -> 2-Dodge+RipX -> Crush -> Taunt!");
+            Console.WriteLine();
+            Console.WriteLine("--- DIRECT HOTKEYS ---");
+            Console.WriteLine("  [Num 1..7] EP01/EP02 acts | [Num .] Reset | [Num /] Cycle EP01/EP02/EP03 | [Num -] Exit");
+            Console.WriteLine();
+        }
 
         using var udpRx = new UdpClient(PortTmlToOverlay);
         udpRx.Client.Blocking = false;
@@ -212,6 +236,22 @@ internal static class Program
         Win32.MakeOverlayClickThroughTopmost(overlayHwnd, ovX, ovY, ovW, ovH);
 
         using var props = new RealDesktopProps(SharedAssetDir);
+        using var eocCtrl = new EocOverlayController(SharedAssetDir);
+        using var splitCtrl = new WindowSplitController();
+        using var primeGags = new PrimeDesktopGags(SharedAssetDir);
+        using var primeCtrl = new PrimeOverlayController(SharedAssetDir);
+        Console.CancelKeyPress += (_, _) => { try { primeCtrl.EmergencyRestoreAll(); splitCtrl.Restore(); primeGags.Dispose(); } catch { } };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { primeCtrl.EmergencyRestoreAll(); splitCtrl.Restore(); primeGags.Dispose(); } catch { } };
+        bool eocMode = false;
+        bool primeMode = launchPrime; // run_prime_ep03.bat passes --prime; run_overlay.bat stays on EP01/EP02!
+        int primeHeroCalStep = 0;
+        int eocStep = 0;
+        bool eocDirActive = false;
+        int eocDirStage = 0;
+        double eocDirElapsed = 0;
+        double eocDirStageEnterAt = 0;
+        bool eocDirSawState = false;
+        double eocClearWait = 0;
 
         // Exported vanilla textures
         bool texLoaded = false;
@@ -454,6 +494,8 @@ internal static class Program
                 }
 
                 // 1. Load exported vanilla textures
+                eocCtrl.TryLoadTextures(now);
+                primeCtrl.TryLoadTextures(now);
                 if ((!texLoaded || !skullTexLoaded) && now - lastTexCheck > 0.5)
                 {
                     lastTexCheck = now;
@@ -508,13 +550,24 @@ internal static class Program
                     lastStatSec = now;
                 }
 
-                // 3. Read live tModLoader window & client rects
-                Win32.GetWindowRect(tmlHwnd, out RECT winR);
-                Win32.GetClientRect(tmlHwnd, out RECT cliR);
+                // 3. Read live tModLoader window & client rects (anchored when DWM split hides real HWND offscreen!)
+                RECT winR;
+                RECT cliR;
                 POINT cliOrigin = new() { X = 0, Y = 0 };
-                Win32.ClientToScreen(tmlHwnd, ref cliOrigin);
+                if (splitCtrl.IsActive)
+                {
+                    winR = splitCtrl.AnchorWinRect;
+                    cliR = splitCtrl.AnchorClientRect;
+                    cliOrigin = splitCtrl.AnchorClientOrigin;
+                }
+                else
+                {
+                    Win32.GetWindowRect(tmlHwnd, out winR);
+                    Win32.GetClientRect(tmlHwnd, out cliR);
+                    Win32.ClientToScreen(tmlHwnd, ref cliOrigin);
+                }
 
-                if (phase == OverlayPhase.Idle || phase == OverlayPhase.VanillaBreakout)
+                if (!splitCtrl.IsActive && (phase == OverlayPhase.Idle || phase == OverlayPhase.VanillaBreakout) && !primeMode)
                 {
                     if (shakeTime <= 0f && winR.Height >= 300)
                     {
@@ -522,6 +575,12 @@ internal static class Program
                         crushOrigWin = winR;
                         origChromeH = Math.Max(0, winR.Height - cliR.Height);
                     }
+                }
+                else if (!splitCtrl.IsActive && primeMode && (primeCtrl.Phase == PrimePhase.Idle || primeCtrl.Phase == PrimePhase.VanillaBreakout) && shakeTime <= 0f && winR.Height >= 300)
+                {
+                    origWinRect = winR;
+                    crushOrigWin = winR;
+                    origChromeH = Math.Max(0, winR.Height - cliR.Height);
                 }
 
                 // 4. Global Hotkeys (Numpad + F-keys; [Num * / F1] = Auto-Director script; [Num 0] = manual step)
@@ -538,9 +597,312 @@ internal static class Program
                 bool trigTaunt = IsKeyPressedEdge(0x77, ref _pF8) | IsKeyPressedEdge(0x67, ref _pN7);
                 bool trigReset = IsKeyPressedEdge(0x7B, ref _pF12) | IsKeyPressedEdge(0x6E, ref _pNDot);
                 bool trigExit = IsKeyPressedEdge(0x75, ref _pF6) | IsKeyPressedEdge(0x6D, ref _pNSub);
+                bool trigToggleEoc = IsKeyPressedEdge(0x6F, ref _pNDiv);
 
                 bool trigSlam = false;
                 bool trigShake = false;
+
+                if (trigToggleEoc)
+                {
+                    directorActive = false;
+                    eocDirActive = false;
+                    eocDirStage = 0;
+                    eocStep = 0;
+                    eocCtrl.ResetState();
+                    if (splitCtrl.IsActive) splitCtrl.Restore();
+                    if (primeMode) primeCtrl.ResetState(tmlHwnd, overlayHwnd, tmlTitle, splitCtrl, primeGags, cmd => QueueCommand(cmd), despawn: false);
+                    primeHeroCalStep = 0;
+                    if (!string.IsNullOrEmpty(tmlTitle))
+                        Win32.SafeSetWindowText(tmlHwnd, tmlTitle);
+
+                    // Cycle: EP03 Prime -> EP01 Skeletron -> EP02 EoC -> EP03 Prime
+                    if (primeMode)
+                    {
+                        primeMode = false;
+                        eocMode = false;
+                        Console.WriteLine("[MODE] Switched to EP01 Skeletron (骷髅王) Mode.");
+                    }
+                    else if (!eocMode)
+                    {
+                        primeMode = false;
+                        eocMode = true;
+                        phase = OverlayPhase.Idle;
+                        phaseTime = 0;
+                        Console.WriteLine("============================================================");
+                        Console.WriteLine("[MODE] EP02 Eye of Cthulhu (克苏鲁之眼) ON! — 一键连贯全流程");
+                        Console.WriteLine("  [Num * / F1]  开演！(一阶段残血 -> 打进二阶段 -> 3秒自动咬弓!)");
+                        Console.WriteLine("  [Num 0]       手动分步 (1/5 -> 5/5)   [Num /] 切到 EP03 机械骷髅王");
+                        Console.WriteLine("============================================================");
+                    }
+                    else
+                    {
+                        QueueCommand("EOC_RESET");
+                        eocMode = false;
+                        primeMode = true;
+                        phase = OverlayPhase.Idle;
+                        phaseTime = 0;
+                        Console.WriteLine("============================================================");
+                        Console.WriteLine("[MODE] EP03 Skeletron Prime (机械骷髅王 4手升级版) ON!");
+                        Console.WriteLine("  [Num * / F1]  一键演示：4 手破窗而出 -> 自动开锯把真窗口劈成两半！");
+                        Console.WriteLine("  [Num 1 / F2]  破窗而出（原版 4 手 AI）");
+                        Console.WriteLine("  [Num 2 / F4]  机械锯把真窗口一锯两半（DWM 60fps 双半窗裂开！）");
+                        Console.WriteLine("  [Num 3 / F7]  机械双臂拍合还原窗口   [Num . / F12] 重置");
+                        Console.WriteLine("============================================================");
+                    }
+                }
+                else if (primeMode)
+                {
+                    if ((pDirector || trigBreakout || trigFileThrow || trigRip || trigDebug || trigCrush || trigTaunt) && !primeCtrl.TexturesLoaded)
+                    {
+                        Console.WriteLine("[WARN] 还没收到机械骷髅王贴图！请先在 tModLoader 里对 TerrariaChaosLab 点一次 Build + Reload，并进世界！");
+                    }
+                    if (pDirector)
+                    {
+                        primeCtrl.StartAutoBeat12(tmlHwnd, splitCtrl, cmd => QueueCommand(cmd));
+                    }
+                    if (trigBreakout)
+                    {
+                        primeCtrl.StartBreakout(tmlHwnd, splitCtrl, cmd => QueueCommand(cmd));
+                    }
+                    if (trigFileThrow)
+                    {
+                        primeCtrl.StartSawCutWindow(tmlHwnd, splitCtrl, latestTml, cmd => QueueCommand(cmd), autoBrokenFightAfter: true);
+                    }
+                    if (trigTrash)
+                    {
+                        primeCtrl.StartHealSplit(tmlHwnd, splitCtrl, cmd => QueueCommand(cmd));
+                    }
+                    if (trigRip)
+                    {
+                        primeCtrl.StartErrorCascadeAndWallpaper(tmlHwnd, splitCtrl, primeGags, mon, winR, latestTml, cmd => QueueCommand(cmd), autoChainBeat4: true);
+                    }
+                    if (trigDebug)
+                    {
+                        primeCtrl.StartHeroCheatAndEnrageKill(tmlHwnd, splitCtrl, primeGags, latestTml, cmd => QueueCommand(cmd), chainToBreakout: false);
+                    }
+                    if (trigCrush)
+                    {
+                        primeCtrl.StartScreenBreakoutFinale(tmlHwnd, overlayHwnd, splitCtrl, primeGags, mon);
+                    }
+                    if (trigTaunt)
+                    {
+                        primeCtrl.StartWindowSlamRevenge(tmlHwnd, splitCtrl, winR, cmd => QueueCommand(cmd), chainToBeat4: true, keepPopupsBehind: false);
+                    }
+                    if (trigCal)
+                    {
+                        Win32.GetCursorPos(out POINT hcp);
+                        if (primeHeroCalStep == 0)
+                        {
+                            primeGags.HeroCal.GodmodeX = hcp.X;
+                            primeGags.HeroCal.GodmodeY = hcp.Y;
+                            primeGags.HeroCal.RelGodmodeX = hcp.X - cliOrigin.X;
+                            primeGags.HeroCal.RelGodmodeY = hcp.Y - cliOrigin.Y;
+                            primeHeroCalStep = 1;
+                            Console.WriteLine($"[HERO 校准 1/3] 已记录【无敌模式】图标 = ({hcp.X}, {hcp.Y}) [窗口相对 {hcp.X - cliOrigin.X}, {hcp.Y - cliOrigin.Y}] -> 请把鼠标悬停到【时间菜单】图标再按 [Num 9]");
+                        }
+                        else if (primeHeroCalStep == 1)
+                        {
+                            primeGags.HeroCal.TimeBtnX = hcp.X;
+                            primeGags.HeroCal.TimeBtnY = hcp.Y;
+                            primeGags.HeroCal.RelTimeBtnX = hcp.X - cliOrigin.X;
+                            primeGags.HeroCal.RelTimeBtnY = hcp.Y - cliOrigin.Y;
+                            primeHeroCalStep = 2;
+                            Console.WriteLine($"[HERO 校准 2/3] 已记录【时间菜单】图标 = ({hcp.X}, {hcp.Y}) [窗口相对 {hcp.X - cliOrigin.X}, {hcp.Y - cliOrigin.Y}] -> 请点开时间菜单，把鼠标悬停到【白天/正午】按钮再按 [Num 9]");
+                        }
+                        else
+                        {
+                            primeGags.HeroCal.DayBtnX = hcp.X;
+                            primeGags.HeroCal.DayBtnY = hcp.Y;
+                            primeGags.HeroCal.RelDayBtnX = hcp.X - cliOrigin.X;
+                            primeGags.HeroCal.RelDayBtnY = hcp.Y - cliOrigin.Y;
+                            primeGags.HeroCal.HasRelative = true;
+                            primeGags.HeroCal.Calibrated = true;
+                            primeGags.SaveCalibration();
+                            primeHeroCalStep = 0;
+                            Console.WriteLine($"[HERO 校准 3/3 完成!] 已记录【白天】按钮 = ({hcp.X}, {hcp.Y}) [相对偏移已永久保存，挪动窗口也依然精准！]");
+                        }
+                    }
+                    if (trigReset)
+                    {
+                        primeHeroCalStep = 0;
+                        primeCtrl.ResetState(tmlHwnd, overlayHwnd, tmlTitle, splitCtrl, primeGags, cmd => QueueCommand(cmd), despawn: true);
+                        Console.WriteLine("[PRIME RESET] 已恢复完整窗口、关闭弹窗、还原桌面壁纸并清除机械骷髅王。");
+                    }
+
+                    pDirector = pNum0 = trigPrep = trigCal = false;
+                    trigBreakout = trigFileThrow = trigTrash = trigRip = trigDebug = trigCrush = trigTaunt = trigReset = false;
+                }
+                else if (eocMode)
+                {
+                    if (pDirector)
+                    {
+                        if (eocDirActive)
+                        {
+                            eocDirActive = false;
+                            Console.WriteLine("[EoC DIRECTOR] 已停止自动串联。");
+                        }
+                        else
+                        {
+                            eocCtrl.ResetState();
+                            eocDirActive = true;
+                            eocDirStage = 0;
+                            eocDirElapsed = 0;
+                            eocDirStageEnterAt = 0;
+                            eocDirSawState = false;
+                            eocClearWait = 0;
+                            QueueCommand("EOC_RESET");
+                            QueueCommand("EOC_SPAWN_PRE_PHASE2");
+                            Console.WriteLine("============================================================");
+                            Console.WriteLine("[EoC 00:00.0] 0/5 克眼已生成在二阶段前一点！打进二阶段后 3 秒自动去咬第 5 格弓！");
+                            Console.WriteLine("============================================================");
+                        }
+                    }
+                    else if (eocDirActive && latestTml != null && (now - lastUdpRxTime) < 0.5)
+                    {
+                        eocDirElapsed += dt;
+                        double inStage = eocDirElapsed - eocDirStageEnterAt;
+                        string ts = $"{(int)(eocDirElapsed / 60):00}:{eocDirElapsed % 60:00.0}";
+                        string st = latestTml!.Eoc.ActionState;
+
+                        if (eocDirStage == 0)
+                        {
+                            // Wait for player to beat EoC into Phase 2, then 3.0s later bite hotbar slot 5 (no waiting for Servants)!
+                            if (latestTml.Eoc.Active && latestTml.Eoc.Phase2)
+                            {
+                                eocDirSawState = true;
+                                eocClearWait += dt;
+
+                                if (eocClearWait >= 3.0)
+                                {
+                                    eocDirStage = 1;
+                                    eocDirStageEnterAt = eocDirElapsed;
+                                    eocDirSawState = false;
+                                    eocClearWait = 0;
+                                    QueueCommand("EOC_EAT_WEAPON");
+                                    Console.WriteLine($"[EoC {ts}] 1/5 进入二阶段已满 3 秒！克眼直接去咬第 5 格弓并掉落！");
+                                }
+                            }
+                            else
+                            {
+                                eocClearWait = 0;
+                            }
+                        }
+                        else if (eocDirStage == 1)
+                        {
+                            if (st == "EatWeaponApproach" || st == "EatWeaponClang") eocDirSawState = true;
+                            else if ((eocDirSawState && inStage > 1.2) || inStage > 3.6)
+                            {
+                                eocDirStage = 2;
+                                eocDirStageEnterAt = eocDirElapsed;
+                                eocDirSawState = false;
+                                QueueCommand("EOC_MANA_SEQUENCE");
+                                Console.WriteLine($"[EoC {ts}] 2/5 蓝星气泡 -> 吃 3 蓝星 -> 间隔连吐 3 发！（你准备左右躲）");
+                            }
+                        }
+                        else if (eocDirStage == 2)
+                        {
+                            if (st == "ThinkHeartBubble" || st == "EatManaBurstApproach" || st == "EatManaBurstChomp" || st == "SpitManaBurst") eocDirSawState = true;
+                            else if ((eocDirSawState && inStage > 2.5) || inStage > 8.5)
+                            {
+                                eocDirStage = 3;
+                                eocDirStageEnterAt = eocDirElapsed;
+                                eocDirSawState = false;
+                                QueueCommand("EOC_SPIT_SERVANTS");
+                                Console.WriteLine($"[EoC {ts}] 3/5 出窗外（不出屏幕）吐 4 只真原版小克眼！正常攻击可打死！");
+                            }
+                        }
+                        else if (eocDirStage == 3)
+                        {
+                            if (st == "SpitServants") eocDirSawState = true;
+                            if (inStage >= 4.2 || (eocDirSawState && st != "SpitServants" && inStage >= 3.0))
+                            {
+                                eocDirStage = 4;
+                                eocDirStageEnterAt = eocDirElapsed;
+                                eocDirSawState = false;
+                                QueueCommand("EOC_HEART_DASHES");
+                                Console.WriteLine($"[EoC {ts}] 4/5 红心气泡 -> 多角度冲吃红心（掉血+受击音效）！-> 你抓住晃2下松手，变绿一口吐一半两口全吐光！");
+                            }
+                        }
+                        else if (eocDirStage == 4)
+                        {
+                            if (st == "Retching" || st == "Confused" || st == "DashWindup" || st == "Dashing")
+                            {
+                                if (inStage > 2.0)
+                                {
+                                    eocDirStage = 5;
+                                    eocDirActive = false;
+                                    Console.WriteLine("============================================================");
+                                    Console.WriteLine($"[EoC {ts}] 5/5 终局自由抓阶段！前3次 ?→??→???，第4次起无眩晕半秒连冲，最后拖进桌面真实回收站（生成 克苏鲁之眼.png）！");
+                                    Console.WriteLine("============================================================");
+                                }
+                            }
+                        }
+                    }
+
+                    if (pNum0)
+                    {
+                        switch (eocStep)
+                        {
+                            case 0:
+                                QueueCommand("EOC_EAT_WEAPON");
+                                Console.WriteLine("[EoC 1/5] 咬第 5 格弓！手里武器消失并从第 5 格掉出来 -> 完了按 Num 0");
+                                break;
+                            case 1:
+                                QueueCommand("EOC_MANA_SEQUENCE");
+                                Console.WriteLine("[EoC 2/5] 蓝星思考气泡 -> 吃 3 颗蓝星 -> 间隔朝你发射 3 发！-> 闪完按 Num 0");
+                                break;
+                            case 2:
+                                QueueCommand("EOC_SPIT_SERVANTS");
+                                Console.WriteLine("[EoC 3/5] 飞出窗外释放 4 只真原版小克眼（会进窗正常攻击，可打死）！-> 按 Num 0");
+                                break;
+                            case 3:
+                                QueueCommand("EOC_HEART_DASHES");
+                                Console.WriteLine("[EoC 4/5] 红心思考气泡 -> 多角度冲出窗外吃红心！-> 抓住晃2下松手，变绿低头向下吐心！");
+                                break;
+                            case 4:
+                                QueueCommand("EOC_DASH_PLAYER");
+                                Console.WriteLine("[EoC 5/5] 降速好抓直线冲刺！-> 连抓几次看 ?→??→???，最后拖进真实回收站（生成 克苏鲁之眼.png）！");
+                                break;
+                            default:
+                                Console.WriteLine("[EoC] 已到 5/5！拖进回收站，或按 [Num .] 重置从 1/5 开始！");
+                                break;
+                        }
+                        if (eocStep < 5) eocStep++;
+                    }
+                    if (trigBreakout) QueueCommand("EOC_EAT_WEAPON");
+                    if (trigFileThrow) QueueCommand("EOC_MANA_SEQUENCE");
+                    if (trigTrash) QueueCommand("EOC_SPIT_SERVANTS");
+                    if (trigRip) QueueCommand("EOC_HEART_DASHES");
+                    if (trigDebug) QueueCommand("EOC_DASH_PLAYER");
+                    if (trigCrush) QueueCommand("EOC_RETCH");
+                    if (trigTaunt) QueueCommand("EOC_BORDER_RAM");
+                    if (trigPrep)
+                    {
+                        eocCtrl.SendEocPngToRealRecycleBin();
+                        QueueCommand("EOC_RECYCLE_BIN");
+                    }
+                    if (trigCal)
+                    {
+                        Win32.GetCursorPos(out POINT rcp);
+                        props.Config.RecycleBinX = rcp.X;
+                        props.Config.RecycleBinY = rcp.Y;
+                        props.SaveConfig();
+                        Console.WriteLine($"[EoC CAL] Saved Recycle Bin position = ({rcp.X}, {rcp.Y})");
+                    }
+                    if (trigReset)
+                    {
+                        eocStep = 0;
+                        eocDirActive = false;
+                        eocDirStage = 0;
+                        eocCtrl.ResetState();
+                        if (!string.IsNullOrEmpty(tmlTitle))
+                            Win32.SafeSetWindowText(tmlHwnd, tmlTitle);
+                        QueueCommand("EOC_RESET");
+                    }
+
+                    pDirector = pNum0 = trigPrep = trigCal = false;
+                    trigBreakout = trigFileThrow = trigTrash = trigRip = trigDebug = trigCrush = trigTaunt = trigReset = false;
+                }
 
                 if (pDirector)
                 {
@@ -937,7 +1299,19 @@ internal static class Program
                 if (trigExit) // F6 / Num - : Restore & Exit
                 {
                     Console.WriteLine("[EXIT] Restoring everything & exiting Overlay!");
-                    FullReset(despawnBoss: true);
+                    if (primeMode)
+                    {
+                        primeCtrl.ResetState(tmlHwnd, overlayHwnd, tmlTitle, splitCtrl, primeGags, cmd => QueueCommand(cmd), despawn: true);
+                    }
+                    else if (eocMode)
+                    {
+                        eocCtrl.ResetState();
+                        QueueCommand("EOC_DESPAWN");
+                    }
+                    else
+                    {
+                        FullReset(despawnBoss: true);
+                    }
                     break;
                 }
 
@@ -973,7 +1347,7 @@ internal static class Program
                 smoothMouseVel = Vector2.Lerp(smoothMouseVel, instMouseVel, 0.42f);
                 bool mouseDown = (Win32.GetAsyncKeyState(0x01) & 0x8000) != 0; // VK_LBUTTON
 
-                if (shakeTime > 0f)
+                if (shakeTime > 0f && !splitCtrl.IsActive)
                 {
                     shakeTime -= dt;
                     int sx = shakeTime > 0f ? (int)MathF.Round((float)(Rng.NextDouble() * 2.0 - 1.0) * shakeAmp * MathF.Min(1f, shakeTime / 0.22f)) : 0;
@@ -989,6 +1363,10 @@ internal static class Program
                         Win32.SetWindowPos(tmlHwnd, IntPtr.Zero, origWinRect.Left + sx, origWinRect.Top + sy, origWinRect.Width, origWinRect.Height, SwpMoveResize);
                     }
                     RefreshWinRects();
+                }
+                else if (splitCtrl.IsActive)
+                {
+                    shakeTime = 0f;
                 }
 
                 // 7. Compute coordinate transforms
@@ -1038,6 +1416,21 @@ internal static class Program
                                 SpawnBurst(ep.X, ep.Y, 22, "blood");
                                 shakeTime = 0.22f;
                                 shakeAmp = ev.FileIndex == 1 ? 14f : 10f;
+                                break;
+                            default:
+                                if (ev.Kind == "eoc_bite_title")
+                                {
+                                    string baseTitle = string.IsNullOrEmpty(tmlTitle) ? "泰拉瑞亚：别想关我！" : tmlTitle;
+                                    int keep = ev.FileIndex switch
+                                    {
+                                        1 => Math.Max(4, (int)MathF.Ceiling(baseTitle.Length * 0.62f)),
+                                        2 => Math.Max(2, (int)MathF.Ceiling(baseTitle.Length * 0.30f)),
+                                        _ => 0
+                                    };
+                                    Win32.SafeSetWindowText(tmlHwnd, keep > 0 ? baseTitle[..Math.Min(keep, baseTitle.Length)] : " ");
+                                }
+                                if (ev.Kind.StartsWith("eoc_", StringComparison.Ordinal))
+                                    eocCtrl.HandleBorderEvent(ev, ep, SpawnBurst, ref shakeTime, ref shakeAmp);
                                 break;
                         }
                     }
@@ -2165,10 +2558,64 @@ internal static class Program
                         rippedCloseSprite.Active = false;
                 }
 
+                // 10.5 Update Eye of Cthulhu global out-of-window drag, fling & Recycle Bin drop
+                eocCtrl.Update(
+                    eocMode,
+                    hasFreshTml,
+                    latestTml,
+                    mouseOv,
+                    smoothMouseVel,
+                    mouseDown,
+                    dt,
+                    ovX,
+                    ovY,
+                    clientScaleX,
+                    clientScaleY,
+                    props.Config.RecycleBinX,
+                    props.Config.RecycleBinY,
+                    ViewportToOverlay,
+                    OverlayToViewport,
+                    cmd => QueueCommand(cmd),
+                    SpawnBurst);
+
+                // 10.6 Update Skeletron Prime (EP03) breakout, DWM split/blast, Win11 taskbar pluck/snap, 20 popups, window-slam revenge, HERO clicks & 3D finale
+                primeCtrl.Update(
+                    primeMode,
+                    hasFreshTml,
+                    latestTml,
+                    tmlHwnd,
+                    overlayHwnd,
+                    mon,
+                    winR,
+                    cliOrigin,
+                    ovX,
+                    ovY,
+                    dt,
+                    now,
+                    splitCtrl,
+                    primeGags,
+                    ViewportToOverlay,
+                    cmd => QueueCommand(cmd),
+                    (cmd, vx, vy) => QueueCommand(cmd, 0, vx, vy),
+                    SpawnBurst,
+                    ref shakeTime,
+                    ref shakeAmp);
+
                 // 11. Send UDP control packet back to tModLoader (60Hz)
                 Vector2 headVp = OverlayToViewport(targetHeadOv.X, targetHeadOv.Y);
                 Vector2 leftVp = OverlayToViewport(targetLeftOv.X, targetLeftOv.Y);
                 Vector2 rightVp = OverlayToViewport(targetRightOv.X, targetRightOv.Y);
+                Vector2 primeHeadVp = OverlayToViewport(primeCtrl.TargetHeadOv.X, primeCtrl.TargetHeadOv.Y);
+                var primeArmVx = new float[4];
+                var primeArmVy = new float[4];
+                var primeArmRot = new float[4];
+                for (int k = 0; k < 4; k++)
+                {
+                    Vector2 avp = OverlayToViewport(primeCtrl.TargetArmOv[k].X, primeCtrl.TargetArmOv[k].Y);
+                    primeArmVx[k] = avp.X;
+                    primeArmVy[k] = avp.Y;
+                    primeArmRot[k] = primeCtrl.TargetArmRot[k];
+                }
 
                 if (cmdQueue.TryDequeue(out var nextCmd))
                 {
@@ -2187,7 +2634,7 @@ internal static class Program
                     CommandId = lastTxCmdId,
                     BreakoutMode = breakoutMode,
                     BossTakeover = bossTakeover,
-                    OverlayOwnsDraw = breakoutMode,
+                    OverlayOwnsDraw = breakoutMode || eocMode || (primeMode && primeCtrl.PrimeBreakoutMode && primeCtrl.TexturesLoaded),
                     HeadSpin = headSpin,
                     CrushLockActive = crushLockActive,
                     CrushStage = crushStage,
@@ -2203,7 +2650,22 @@ internal static class Program
                     TargetRightHandVx = rightVp.X,
                     TargetRightHandVy = rightVp.Y,
                     TargetLeftHandRot = targetLeftRot,
-                    TargetRightHandRot = targetRightRot
+                    TargetRightHandRot = targetRightRot,
+                    EocTakeover = false,
+                    EocMouseGrabbed = eocCtrl.MouseGrabbed,
+                    TargetEocVx = eocCtrl.TargetViewport.X,
+                    TargetEocVy = eocCtrl.TargetViewport.Y,
+                    TargetEocVelVx = eocCtrl.TargetVelViewport.X,
+                    TargetEocVelVy = eocCtrl.TargetVelViewport.Y,
+                    EocSuppressBounce = eocCtrl.SuppressInnerBounce,
+                    PrimeBreakoutMode = primeMode && primeCtrl.PrimeBreakoutMode,
+                    PrimeTakeover = primeMode && primeCtrl.PrimeTakeover,
+                    PrimeHeadSpin = primeMode && primeCtrl.PrimeHeadSpin,
+                    TargetPrimeHeadVx = primeHeadVp.X,
+                    TargetPrimeHeadVy = primeHeadVp.Y,
+                    TargetPrimeArmVx = primeArmVx,
+                    TargetPrimeArmVy = primeArmVy,
+                    TargetPrimeArmRot = primeArmRot
                 };
 
                 try
@@ -2353,6 +2815,36 @@ internal static class Program
                     }
                 }
 
+                // EP02 Eye of Cthulhu seamless cross-window overlay
+                if (eocMode && hasFreshTml && latestTml!.InWorld)
+                {
+                    eocCtrl.Render(
+                        latestTml,
+                        clientScaleX,
+                        ovX,
+                        ovY,
+                        props.Config.RecycleBinX,
+                        props.Config.RecycleBinY,
+                        now,
+                        ViewportToOverlay);
+                }
+
+                // EP03 Skeletron Prime (4 arms + real DWM sawed split-window cut seams + Beat 5 full-screen breakout)
+                if (primeMode && primeCtrl.PrimeBreakoutMode && primeCtrl.Phase != PrimePhase.ScreenBreakoutFinale && hasFreshTml && latestTml!.InWorld)
+                {
+                    primeCtrl.Render(
+                        latestTml,
+                        winR,
+                        ovX,
+                        ovY,
+                        ovW,
+                        ovH,
+                        clientScaleX,
+                        now,
+                        splitCtrl,
+                        ViewportToOverlay);
+                }
+
                 // Shattered tumbling Skeletron debris pieces bouncing across taskbar!
                 if (phase == OverlayPhase.SkeletronShattered && texLoaded)
                 {
@@ -2377,6 +2869,22 @@ internal static class Program
                 {
                     byte a = (byte)Clamp((p.Life / p.MaxLife) * 255f, 0f, 255f);
                     Raylib.DrawRectangle((int)p.X, (int)p.Y, (int)p.Size, (int)p.Size, new Color(p.Color.R, p.Color.G, p.Color.B, a));
+                }
+
+                // EP03 Beat 5 Split-Depth 3D Monitor Breakout renders ON TOP OF EVERYTHING (clean pitch-black cut!)
+                if (primeMode && primeCtrl.Phase == PrimePhase.ScreenBreakoutFinale)
+                {
+                    primeCtrl.Render(
+                        latestTml ?? new TmlToOverlayPacket(),
+                        winR,
+                        ovX,
+                        ovY,
+                        ovW,
+                        ovH,
+                        clientScaleX,
+                        now,
+                        splitCtrl,
+                        ViewportToOverlay);
                 }
 
                 // Calibration Reticle when Num 9 / F10 active (3 desktop files ONLY!)
@@ -2423,6 +2931,8 @@ internal static class Program
         }
         finally
         {
+            splitCtrl.Restore();
+            primeGags.Dispose();
             if (Win32.IsWindow(tmlHwnd))
             {
                 if (!string.IsNullOrEmpty(tmlTitle))
@@ -2433,7 +2943,7 @@ internal static class Program
 
             try
             {
-                var bye = new OverlayToTmlPacket { Seq = ++txSeq, Command = "RESET", CommandId = ++cmdId };
+                var bye = new OverlayToTmlPacket { Seq = ++txSeq, Command = primeMode ? "PRIME_DESPAWN" : "RESET", CommandId = ++cmdId };
                 byte[] b = JsonSerializer.SerializeToUtf8Bytes(bye);
                 udpTx.Send(b, b.Length, tmlEp);
             }
@@ -2447,6 +2957,11 @@ internal static class Program
             }
             if (skullTexLoaded)
                 Raylib.UnloadTexture(texSkull);
+
+            // Explicitly unload controller OpenGL textures BEFORE destroying the Raylib GL context!
+            primeCtrl.Dispose();
+            eocCtrl.Dispose();
+            props.Dispose();
 
             Raylib.CloseWindow();
             Win32.timeEndPeriod(1);
