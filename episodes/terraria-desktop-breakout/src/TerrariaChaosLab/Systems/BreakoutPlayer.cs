@@ -37,7 +37,23 @@ namespace TerrariaChaosLab.Systems
             if (EocBreakoutSystem.ShouldBlockItemUseForGrab())
                 return false;
 
+            // Prevent swinging weapons when holding/throwing the real Guide by his shirt collar!
+            if (GuideSacrificeSystem.ShouldBlockItemUse())
+                return false;
+
             return base.CanUseItem(item);
+        }
+
+        public override void PostUpdate()
+        {
+            if (Player.whoAmI == Main.myPlayer)
+                GuideSacrificeSystem.UpdatePlayerArm(Player);
+        }
+
+        public override void ModifyDrawInfo(ref Terraria.DataStructures.PlayerDrawSet drawInfo)
+        {
+            if (Player.whoAmI == Main.myPlayer)
+                GuideSacrificeSystem.UpdatePlayerArm(Player);
         }
 
         public override bool CanBeHitByNPC(NPC npc, ref int cooldownSlot)

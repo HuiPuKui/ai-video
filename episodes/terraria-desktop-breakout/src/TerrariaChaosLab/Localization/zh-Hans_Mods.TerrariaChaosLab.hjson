@@ -12,4 +12,6 @@ Keybinds: {
 	EocRecycleBin.DisplayName: 克眼：模拟拖入回收站消失
 	EocReset.DisplayName: 克眼：重置并恢复心心与魔力星
 	EocRetch.DisplayName: 克眼：停下干呕并吐出心心
+	GuideGrabThrow.DisplayName: 血肉墙开局：拎起/扔出真向导
+	GuideReset.DisplayName: 血肉墙开局：重置向导并清肉山
 }

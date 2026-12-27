@@ -12,4 +12,6 @@ Keybinds: {
 	EocRecycleBin.DisplayName: EoC: Recycle Bin Vanish
 	EocReset.DisplayName: EoC: Reset & Restore UI
 	EocRetch.DisplayName: EoC: Stop & Retch Eaten Heart
+	GuideGrabThrow.DisplayName: WoF Intro: Grab / Throw Real Guide
+	GuideReset.DisplayName: WoF Intro: Reset Guide & Clear WoF
 }
