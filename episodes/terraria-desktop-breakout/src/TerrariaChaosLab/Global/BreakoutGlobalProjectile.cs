@@ -16,10 +16,10 @@ namespace TerrariaChaosLab.Global
 
         public override void PostAI(Projectile proj)
         {
-            if ((!BreakoutBridgeSystem.BreakoutMode && !BreakoutBridgeSystem.PrimeBreakoutMode) || !proj.active)
+            if ((!BreakoutBridgeSystem.BreakoutMode && !BreakoutBridgeSystem.PrimeBreakoutMode && !WofBreakoutSystem.WofLeftBounceActive) || !proj.active)
                 return;
 
-            // Only bounce normal flying friendly projectiles off the real Win11 title-bar glass!
+            // Only bounce normal flying friendly projectiles off the real Win11 window glass!
             // Skip held swords, Zenith, spears, drills, flails, pets, minions, bobbers, whips.
             if (!proj.friendly || proj.hostile || proj.damage <= 0)
                 return;
@@ -30,6 +30,35 @@ namespace TerrariaChaosLab.Global
             if (ai == ProjAIStyleID.Spear || ai == ProjAIStyleID.Drill || ai == ProjAIStyleID.Flail ||
                 ai == ProjAIStyleID.HeldProjectile || ai == ProjAIStyleID.Whip || ai == ProjAIStyleID.Yoyo ||
                 ai == 161 /* Zenith */ || ai == 7 /* Grapple */ || ai == 75 /* Arkhalis */)
+                return;
+
+            // Episode 5 Wall of Flesh: bullets fired LEFT inside the window bounce visibly off the real Win11 LEFT glass border!
+            if (WofBreakoutSystem.WofLeftBounceActive && proj.velocity.X < -0.5f && BorderBounces < 3)
+            {
+                Vector2 vpPos = BreakoutBridgeSystem.WorldToViewport(proj.Center);
+                if (vpPos.X <= 22f)
+                {
+                    BorderBounces++;
+                    Vector2 clampedWorld = BreakoutBridgeSystem.ViewportToWorld(new Vector2(26f, vpPos.Y));
+                    proj.Center = new Vector2(clampedWorld.X, proj.Center.Y);
+                    proj.velocity.X = MathF.Abs(proj.velocity.X) * 0.84f + 2.6f;
+                    proj.velocity.Y += Main.rand.NextFloat(-3.2f, 3.2f);
+                    proj.netUpdate = true;
+
+                    for (int i = 0; i < 8; i++)
+                    {
+                        int dType = i % 2 == 0 ? DustID.Torch : DustID.Glass;
+                        int d = Dust.NewDust(new Vector2(clampedWorld.X - 4f, proj.Center.Y - 8f), 8, 16, dType, Main.rand.NextFloat(1.8f, 5.5f), Main.rand.NextFloat(-3.5f, 3.5f), 0, default, 1.55f);
+                        Main.dust[d].noGravity = dType == DustID.Torch;
+                    }
+
+                    BreakoutBridgeSystem.TryPlayBounceSound(proj.Center);
+                    BreakoutBridgeSystem.PushBorderEvent("wof_left_bounce", new Vector2(clampedWorld.X, proj.Center.Y), 1f);
+                    return;
+                }
+            }
+
+            if (!BreakoutBridgeSystem.BreakoutMode && !BreakoutBridgeSystem.PrimeBreakoutMode)
                 return;
 
             float glassY = Main.screenPosition.Y + 10f;

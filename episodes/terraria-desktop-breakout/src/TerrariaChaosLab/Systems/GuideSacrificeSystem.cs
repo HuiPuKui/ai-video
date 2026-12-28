@@ -18,6 +18,16 @@ namespace TerrariaChaosLab.Systems
         Dazed = 3
     }
 
+    public enum GuideRevengeState
+    {
+        None = 0,
+        ArmedForRespawn = 1,
+        SpawnedStare = 2,
+        WalkToPlayer = 3,
+        HoistingCarry = 4,
+        PlayerThrown = 5
+    }
+
     /// <summary>
     /// Wall of Flesh Opening Act:
     ///   1. Press [G] (or Middle-Click / Alt+Right-Click on the Guide) -> Player hoists the REAL Guide NPC
@@ -48,6 +58,26 @@ namespace TerrariaChaosLab.Systems
 
         public static ModKeybind KeyGuideGrabThrow { get; private set; }
         public static ModKeybind KeyGuideReset { get; private set; }
+        public static ModKeybind KeyGuideRevenge { get; private set; }
+
+        // Symmetric Guide Revenge state (Ending Beat: Guide hoists REAL Player & throws into REAL lava!)
+        public static GuideRevengeState RevengeState { get; private set; } = GuideRevengeState.None;
+        public static int RevengeGuideWhoAmI { get; private set; } = -1;
+        public static float RevengePendulumAngle { get; private set; }
+        public static int RevengeThrowDir { get; private set; } = 1;
+        public static bool IsRevengeControllingPlayer =>
+            RevengeState == GuideRevengeState.SpawnedStare
+            || RevengeState == GuideRevengeState.WalkToPlayer
+            || RevengeState == GuideRevengeState.HoistingCarry
+            || RevengeState == GuideRevengeState.PlayerThrown;
+        public static bool IsRevengeHoisting => RevengeState == GuideRevengeState.HoistingCarry;
+
+        private static bool _revengeSawPlayerDead;
+        private static int _revengeTicks;
+        private static float _revengeTargetLavaX;
+        private static bool _revengeHasLavaTarget;
+        private static float _revengePlayerSpin;
+        private static int _revengeHoldLavaTicks;
 
         // Internal physics & choreography trackers
         private static float _pendulumVel;
@@ -83,6 +113,7 @@ namespace TerrariaChaosLab.Systems
 
             KeyGuideGrabThrow = KeybindLoader.RegisterKeybind(Mod, "GuideGrabThrow", "G");
             KeyGuideReset = KeybindLoader.RegisterKeybind(Mod, "GuideReset", "H");
+            KeyGuideRevenge = KeybindLoader.RegisterKeybind(Mod, "GuideRevengeTrigger", "J");
         }
 
         public override void Unload()
@@ -91,6 +122,7 @@ namespace TerrariaChaosLab.Systems
             TexGuidePanicBubble = null;
             KeyGuideGrabThrow = null;
             KeyGuideReset = null;
+            KeyGuideRevenge = null;
             ResetRuntime();
         }
 
@@ -117,6 +149,121 @@ namespace TerrariaChaosLab.Systems
             _prevMouseLeft = false;
             _prevMouseMiddle = false;
             _yellIndex = 0;
+
+            RevengeState = GuideRevengeState.None;
+            RevengeGuideWhoAmI = -1;
+            RevengePendulumAngle = 0f;
+            _revengeSawPlayerDead = false;
+            _revengeTicks = 0;
+            _revengeHasLavaTarget = false;
+            _revengeHoldLavaTicks = 0;
+        }
+
+        public static void ArmGuideRevengeOnRespawn()
+        {
+            RevengeState = GuideRevengeState.ArmedForRespawn;
+            RevengeGuideWhoAmI = -1;
+            _revengeSawPlayerDead = false;
+            _revengeTicks = 0;
+        }
+
+        public static void CancelGuideRevenge(Player player)
+        {
+            RevengeState = GuideRevengeState.None;
+            RevengeGuideWhoAmI = -1;
+            _revengeSawPlayerDead = false;
+            _revengeTicks = 0;
+            if (player != null && player.active)
+                player.fullRotation = 0f;
+        }
+
+        public static void TriggerGuideRevengeNow(Player player)
+        {
+            if (player == null || !player.active || player.dead) return;
+
+            // Cancel any active opening hold
+            if (IsHoldingGuide)
+                ReleaseGuideGentle();
+
+            // Find or spawn real Guide 4.5 tiles in front of player!
+            int spawnDir = player.direction != 0 ? player.direction : 1;
+            int gIdx = FindAnyGuide();
+            Vector2 desiredPos = player.Center + new Vector2(spawnDir * 72f, -6f);
+            if (gIdx == -1)
+            {
+                var src = new EntitySource_Misc("GuideRevengeSpawn");
+                gIdx = NPC.NewNPC(src, (int)desiredPos.X, (int)desiredPos.Y, NPCID.Guide);
+            }
+            if (!IsValidGuide(gIdx)) return;
+
+            NPC guide = Main.npc[gIdx];
+            guide.Center = desiredPos;
+            guide.velocity = Vector2.Zero;
+            guide.direction = -spawnDir;
+            guide.spriteDirection = -spawnDir;
+            guide.noGravity = false;
+            guide.noTileCollide = false;
+            guide.dontTakeDamage = true;
+            guide.lavaImmune = true;
+            guide.life = guide.lifeMax;
+            guide.timeLeft = 7200;
+
+            // White respawn puff around Guide so viewers instantly read "Guide just respawned right here!"
+            for (int i = 0; i < 22; i++)
+            {
+                int d = Dust.NewDust(guide.position, guide.width, guide.height, DustID.Cloud, Main.rand.NextFloat(-2.5f, 2.5f), Main.rand.NextFloat(-3.5f, 1.5f), 60, Color.White, 1.35f);
+                Main.dust[d].noGravity = true;
+            }
+
+            SoundEngine.PlaySound(SoundID.Item6 with { Volume = 0.85f, Pitch = 0.15f }, guide.Center);
+            CombatText.NewText(new Rectangle((int)guide.Center.X - 48, (int)guide.Top.Y - 36, 96, 24), new Color(255, 240, 120), "刚刚谁扔的我？", dramatic: true);
+
+            // Pre-scan nearest real lava pool edge within +-48 tiles so Guide carries Player straight to real lava!
+            _revengeHasLavaTarget = TryFindNearestLavaEdge(player.Center, out _revengeTargetLavaX, out int lavaThrowDir);
+            RevengeThrowDir = _revengeHasLavaTarget ? lavaThrowDir : (player.direction != 0 ? player.direction : 1);
+
+            RevengeGuideWhoAmI = gIdx;
+            RevengeState = GuideRevengeState.SpawnedStare;
+            RevengePendulumAngle = 0f;
+            _revengeTicks = 0;
+            _revengeHoldLavaTicks = 0;
+        }
+
+        private static bool TryFindNearestLavaEdge(Vector2 originWorld, out float standWorldX, out int throwDir)
+        {
+            standWorldX = originWorld.X + 80f;
+            throwDir = 1;
+
+            int baseTx = (int)(originWorld.X / 16f);
+            int baseTy = (int)(originWorld.Y / 16f);
+            int bestDist = int.MaxValue;
+            bool found = false;
+
+            for (int dx = -48; dx <= 48; dx++)
+            {
+                if (Math.Abs(dx) < 2) continue;
+                int tx = Math.Clamp(baseTx + dx, 10, Main.maxTilesX - 10);
+                for (int dy = -6; dy <= 14; dy++)
+                {
+                    int ty = Math.Clamp(baseTy + dy, 10, Main.maxTilesY - 10);
+                    Tile t = Framing.GetTileSafely(tx, ty);
+                    if (t.LiquidType == LiquidID.Lava && t.LiquidAmount >= 64)
+                    {
+                        int dist = Math.Abs(dx);
+                        if (dist < bestDist)
+                        {
+                            bestDist = dist;
+                            throwDir = dx >= 0 ? 1 : -1;
+                            // Stand 2 tiles before the lava edge so throwing forward drops player cleanly into the pool!
+                            standWorldX = (tx - throwDir * 2.5f) * 16f;
+                            found = true;
+                        }
+                        break;
+                    }
+                }
+            }
+
+            return found;
         }
 
         public static bool IsValidGuide(int whoAmI)
@@ -126,12 +273,18 @@ namespace TerrariaChaosLab.Systems
 
         public static bool IsTrackedGuide(NPC npc)
         {
-            return npc != null && npc.active && npc.type == NPCID.Guide && npc.whoAmI == HeldGuideWhoAmI && State != GuideSacrificeState.Idle;
+            if (npc == null || !npc.active || npc.type != NPCID.Guide)
+                return false;
+            if (npc.whoAmI == HeldGuideWhoAmI && State != GuideSacrificeState.Idle)
+                return true;
+            if (npc.whoAmI == RevengeGuideWhoAmI && RevengeState != GuideRevengeState.None && RevengeState != GuideRevengeState.ArmedForRespawn)
+                return true;
+            return false;
         }
 
         public static bool ShouldBlockItemUse()
         {
-            return IsHoldingGuide || ThrowAnimTicks > 0;
+            return IsHoldingGuide || ThrowAnimTicks > 0 || IsRevengeControllingPlayer;
         }
 
         public override void PostUpdateEverything()
@@ -180,6 +333,21 @@ namespace TerrariaChaosLab.Systems
                 return;
             }
 
+            // Manual Guide Revenge hotkey: [J] -> immediately test/re-shoot Ending Beat!
+            if (KeyGuideRevenge != null && KeyGuideRevenge.JustPressed && !player.dead)
+            {
+                TriggerGuideRevengeNow(player);
+                return;
+            }
+
+            // Drive Symmetric Guide Revenge sequence (ArmedForRespawn -> SpawnedStare -> WalkToPlayer -> HoistingCarry -> PlayerThrown)
+            if (RevengeState != GuideRevengeState.None)
+            {
+                UpdateGuideRevenge(player);
+                if (RevengeState != GuideRevengeState.None && RevengeState != GuideRevengeState.ArmedForRespawn)
+                    return;
+            }
+
             if (player.dead)
             {
                 if (IsHoldingGuide)
@@ -202,6 +370,14 @@ namespace TerrariaChaosLab.Systems
             {
                 BeginGrabGuide(player);
                 return;
+            }
+
+            if (IsTrackedGuide(npc) && npc.whoAmI == RevengeGuideWhoAmI && RevengeState != GuideRevengeState.None && RevengeState != GuideRevengeState.ArmedForRespawn)
+            {
+                npc.timeLeft = 7200;
+                npc.dontTakeDamage = true;
+                npc.lavaImmune = true;
+                return false;
             }
 
             if (State == GuideSacrificeState.Holding)
@@ -444,6 +620,14 @@ namespace TerrariaChaosLab.Systems
             if (!IsTrackedGuide(npc))
                 return true;
 
+            if (IsTrackedGuide(npc) && npc.whoAmI == RevengeGuideWhoAmI && RevengeState != GuideRevengeState.None && RevengeState != GuideRevengeState.ArmedForRespawn)
+            {
+                npc.timeLeft = 7200;
+                npc.dontTakeDamage = true;
+                npc.lavaImmune = true;
+                return false;
+            }
+
             if (State == GuideSacrificeState.Holding)
             {
                 npc.timeLeft = 7200;
@@ -564,9 +748,178 @@ namespace TerrariaChaosLab.Systems
             State = GuideSacrificeState.Idle;
             HeldGuideWhoAmI = -1;
 
+            // Notify DesktopOverlay immediately so the 1080p full-screen Wall of Flesh erupts from the left edge!
+            WofBreakoutSystem.GuideSacrificedFlag = true;
+            BreakoutBridgeSystem.PushBorderEvent("wof_guide_sacrificed", lavaPos, 1f);
+
             // Schedule dramatic 0.36s beat -> Summon real vanilla Wall of Flesh!
             _pendingWofPos = lavaPos;
             _pendingWofTicks = 22;
+        }
+
+        private static void UpdateGuideRevenge(Player player)
+        {
+            if (RevengeState == GuideRevengeState.ArmedForRespawn)
+            {
+                if (player.dead)
+                {
+                    _revengeSawPlayerDead = true;
+                    if (player.respawnTimer > 75)
+                        player.respawnTimer = 75;
+                    return;
+                }
+
+                // Trigger 0.45s after player respawns right at the Hell bed!
+                if (_revengeSawPlayerDead)
+                {
+                    _revengeTicks++;
+                    if (_revengeTicks >= 28)
+                    {
+                        TriggerGuideRevengeNow(player);
+                    }
+                }
+                return;
+            }
+
+            if (!IsValidGuide(RevengeGuideWhoAmI))
+            {
+                CancelGuideRevenge(player);
+                return;
+            }
+
+            NPC guide = Main.npc[RevengeGuideWhoAmI];
+            _revengeTicks++;
+
+            if (RevengeState == GuideRevengeState.SpawnedStare)
+            {
+                guide.velocity.X *= 0.8f;
+                int facePlayer = player.Center.X >= guide.Center.X ? 1 : -1;
+                guide.direction = facePlayer;
+                guide.spriteDirection = facePlayer;
+                player.direction = -facePlayer;
+                player.velocity.X *= 0.6f;
+
+                // 0.65s dramatic stare after popping "刚刚谁扔的我？"
+                if (_revengeTicks >= 40)
+                {
+                    RevengeState = GuideRevengeState.WalkToPlayer;
+                    _revengeTicks = 0;
+                }
+                return;
+            }
+
+            if (RevengeState == GuideRevengeState.WalkToPlayer)
+            {
+                float dx = player.Center.X - guide.Center.X;
+                int moveDir = dx >= 0f ? 1 : -1;
+                guide.direction = moveDir;
+                guide.spriteDirection = moveDir;
+                guide.velocity.X = moveDir * 3.8f;
+                guide.frameCounter += 0.25;
+                player.velocity.X *= 0.5f;
+
+                if (MathF.Abs(dx) <= 34f || _revengeTicks >= 80)
+                {
+                    guide.velocity.X = 0f;
+                    RevengeState = GuideRevengeState.HoistingCarry;
+                    _revengeTicks = 0;
+                    _revengeHoldLavaTicks = 0;
+                    SoundEngine.PlaySound(SoundID.Item1 with { Volume = 0.9f, Pitch = 0.2f }, player.Center);
+                    SoundEngine.PlaySound(SoundID.NPCHit1 with { Volume = 0.7f, Pitch = 0.35f }, player.Center);
+                    CombatText.NewText(player.Hitbox, new Color(255, 235, 110), "？！", dramatic: true);
+                }
+                return;
+            }
+
+            if (RevengeState == GuideRevengeState.HoistingCarry)
+            {
+                // Walk hoisted player directly to the nearest real lava pool edge!
+                float targetX = _revengeHasLavaTarget ? _revengeTargetLavaX : (guide.Center.X + RevengeThrowDir * 64f);
+                float dx = targetX - guide.Center.X;
+                bool atEdge = MathF.Abs(dx) <= 18f || _revengeTicks >= 110;
+
+                if (!atEdge)
+                {
+                    int moveDir = dx >= 0f ? 1 : -1;
+                    guide.direction = moveDir;
+                    guide.spriteDirection = moveDir;
+                    guide.velocity.X = moveDir * 3.4f;
+                }
+                else
+                {
+                    guide.velocity.X *= 0.6f;
+                    guide.direction = RevengeThrowDir;
+                    guide.spriteDirection = RevengeThrowDir;
+                    _revengeHoldLavaTicks++;
+                }
+
+                // Natural gentle pendulum swing of the REAL vanilla player hoisted aloft!
+                RevengePendulumAngle = MathF.Sin(_revengeTicks * 0.28f) * 0.20f + guide.velocity.X * -0.04f;
+                Vector2 hoistPos = guide.Center + new Vector2(guide.direction * 22f, -34f);
+                player.Center = hoistPos;
+                player.velocity = Vector2.Zero;
+                player.direction = -guide.direction;
+                player.fullRotation = RevengePendulumAngle;
+                player.fullRotationOrigin = new Vector2(player.width * 0.5f, 8f);
+                player.fallStart = (int)(player.position.Y / 16f);
+                player.itemAnimation = 0;
+
+                if (_revengeTicks % 10 == 0)
+                {
+                    int d = Dust.NewDust(player.TopLeft, player.width, 8, DustID.Water, guide.direction * Main.rand.NextFloat(0.8f, 2.2f), Main.rand.NextFloat(-2.2f, -0.8f), 80, new Color(120, 220, 255), 0.8f);
+                    Main.dust[d].noGravity = false;
+                }
+
+                if (_revengeTicks == 18)
+                {
+                    CombatText.NewText(new Rectangle((int)player.Center.X - 30, (int)player.Top.Y - 34, 60, 20), new Color(255, 195, 95), "别扔我!!", dramatic: true);
+                }
+
+                // Dramatic 0.45s pause at the lava edge -> YEET REAL PLAYER INTO REAL LAVA!
+                if (_revengeHoldLavaTicks >= 27)
+                {
+                    RevengeState = GuideRevengeState.PlayerThrown;
+                    _revengeTicks = 0;
+                    _revengePlayerSpin = guide.direction * 0.28f;
+                    player.velocity = new Vector2(guide.direction * 7.2f, -3.2f);
+                    SoundEngine.PlaySound(SoundID.Item1 with { Volume = 1.0f, Pitch = -0.25f }, guide.Center);
+                    SoundEngine.PlaySound(SoundID.NPCHit1 with { Volume = 0.85f, Pitch = 0.45f }, player.Center);
+                    CombatText.NewText(player.Hitbox, new Color(255, 95, 70), "啊啊啊——!!", dramatic: true);
+                }
+                return;
+            }
+
+            if (RevengeState == GuideRevengeState.PlayerThrown)
+            {
+                guide.velocity.X *= 0.8f;
+                player.fullRotation += _revengePlayerSpin;
+                player.fullRotationOrigin = new Vector2(player.width * 0.5f, player.height * 0.5f);
+
+                bool hitLava = player.lavaWet || Collision.LavaCollision(player.position, player.width, player.height);
+                if (hitLava || _revengeTicks >= 95)
+                {
+                    Vector2 splashPos = player.Center;
+                    SoundEngine.PlaySound(SoundID.Splash with { Volume = 1.0f, Pitch = -0.25f }, splashPos);
+                    SoundEngine.PlaySound(SoundID.Item14 with { Volume = 0.95f, Pitch = -0.30f }, splashPos);
+                    SoundEngine.PlaySound(SoundID.NPCDeath1 with { Volume = 0.9f, Pitch = 0.05f }, splashPos);
+
+                    for (int i = 0; i < 48; i++)
+                    {
+                        int d = Dust.NewDust(splashPos - new Vector2(18, 12), 36, 20, DustID.Lava, Main.rand.NextFloat(-5.5f, 5.5f), Main.rand.NextFloat(-9.5f, -2.5f), 0, default, Main.rand.NextFloat(1.3f, 2.2f));
+                        Main.dust[d].noGravity = false;
+                    }
+                    for (int i = 0; i < 24; i++)
+                    {
+                        int d = Dust.NewDust(splashPos - new Vector2(16, 12), 32, 20, DustID.Torch, Main.rand.NextFloat(-4f, 4f), Main.rand.NextFloat(-7f, -1.5f), 0, default, 1.9f);
+                        Main.dust[d].noGravity = true;
+                    }
+
+                    player.fullRotation = 0f;
+                    RevengeState = GuideRevengeState.None;
+                    RevengeGuideWhoAmI = -1;
+                    BreakoutBridgeSystem.DealRealDramaDamage(player, 9999, RevengeThrowDir, $"{player.name} 被向导扔进了岩浆！", allowKill: true);
+                }
+            }
         }
 
         private static void TrySummonWallOfFlesh(Vector2 lavaPos)
@@ -630,9 +983,11 @@ namespace TerrariaChaosLab.Systems
 
             State = GuideSacrificeState.Idle;
             HeldGuideWhoAmI = -1;
+            CancelGuideRevenge(player);
+            WofBreakoutSystem.GuideSacrificedFlag = false;
             _grabCooldownTicks = 10;
             SoundEngine.PlaySound(SoundID.MenuTick with { Volume = 0.8f, Pitch = 0.2f });
-            Main.NewText("【已重置】向导已就位，按 G 拎起向导胸前衣服，左键或再按 G 扔进岩浆！", Color.LightGoldenrodYellow);
+            Main.NewText("【已重置】向导已就位，按 G 拎起向导胸前衣服扔岩浆；按 J 可单测向导复仇结局！", Color.LightGoldenrodYellow);
         }
 
         private static int FindAnyGuide()

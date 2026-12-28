@@ -128,6 +128,20 @@ namespace TerrariaChaosLab.Systems
         public List<PrimeArmDto> Arms { get; set; } = new List<PrimeArmDto>();
     }
 
+    public class WofDto
+    {
+        public bool Active { get; set; }
+        public int WhoAmI { get; set; }
+        public int Life { get; set; }
+        public int LifeMax { get; set; }
+        public bool GuideSacrificed { get; set; }
+        public bool RooftopActive { get; set; }
+        public bool PlayerSpriteExported { get; set; }
+        public bool GunSpriteExported { get; set; }
+        public string GunName { get; set; } = "";
+        public string RevengeState { get; set; } = "None";
+    }
+
     public class TmlToOverlayPacket
     {
         public long Seq { get; set; }
@@ -140,6 +154,7 @@ namespace TerrariaChaosLab.Systems
         public bool AssetsExported { get; set; }
         public bool EocAssetsExported { get; set; }
         public bool PrimeAssetsExported { get; set; }
+        public bool WofAssetsExported { get; set; }
         public string State { get; set; } = "Idle";
 
         public bool PlayerAlive { get; set; }
@@ -172,6 +187,9 @@ namespace TerrariaChaosLab.Systems
 
         // Skeletron Prime (Episode 3) telemetry: head + 4 arms with exact vanilla BoneArm2 segments
         public PrimeDto Prime { get; set; } = new PrimeDto();
+
+        // Wall of Flesh (Episode 5) telemetry
+        public WofDto Wof { get; set; } = new WofDto();
 
         public List<ProjDto> Projectiles { get; set; } = new List<ProjDto>();
         public List<ProjDto> Servants { get; set; } = new List<ProjDto>();
@@ -232,5 +250,14 @@ namespace TerrariaChaosLab.Systems
         public float[] TargetPrimeArmVx { get; set; } = new float[4]; // 0=Cannon, 1=Saw, 2=Vice, 3=Laser
         public float[] TargetPrimeArmVy { get; set; } = new float[4];
         public float[] TargetPrimeArmRot { get; set; } = new float[4];
+
+        // Wall of Flesh (Episode 5) real-desktop breakout & rooftop choreography
+        public bool WofBreakoutMode { get; set; }
+        public bool WofOverlayOwnsDraw { get; set; }
+        public bool WofRooftopActive { get; set; }
+        public bool WofLeftBounceActive { get; set; }
+        public bool WofHorizontalCrushActive { get; set; }
+        public int WofCrushStage { get; set; } // 0, 1, 2, 3
+        public float WofFrontVx { get; set; }  // Wall of Flesh front X in game viewport coordinates
     }
 }

@@ -14,4 +14,5 @@ Keybinds: {
 	EocRetch.DisplayName: EoC: Stop & Retch Eaten Heart
 	GuideGrabThrow.DisplayName: WoF Intro: Grab / Throw Real Guide
 	GuideReset.DisplayName: WoF Intro: Reset Guide & Clear WoF
+	GuideRevengeTrigger.DisplayName: WoF Ending: Trigger Guide Revenge Throw
 }

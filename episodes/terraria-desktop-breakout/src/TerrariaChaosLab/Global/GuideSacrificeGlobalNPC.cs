@@ -24,6 +24,10 @@ namespace TerrariaChaosLab.Global
             if (!GuideSacrificeSystem.IsTrackedGuide(npc))
                 return true;
 
+            // During Guide Revenge, draw normal vanilla Guide (PostDraw adds raised collar-grab arm + panic bubble!)
+            if (npc.whoAmI == GuideSacrificeSystem.RevengeGuideWhoAmI && GuideSacrificeSystem.RevengeState != GuideRevengeState.None)
+                return true;
+
             // While held aloft, GuideCollarGrabLayer draws the Guide cleanly BETWEEN Player Torso and Player Front Arm!
             if (GuideSacrificeSystem.State == GuideSacrificeState.Holding)
                 return false;
@@ -49,6 +53,25 @@ namespace TerrariaChaosLab.Global
             }
 
             return true;
+        }
+
+        public override void PostDraw(NPC npc, SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
+        {
+            if (npc.whoAmI != GuideSacrificeSystem.RevengeGuideWhoAmI || !GuideSacrificeSystem.IsRevengeHoisting)
+                return;
+
+            // Draw crisp pixel panic bubble (!? / !!!) above the hoisted REAL player's head!
+            Player p = Main.LocalPlayer;
+            Texture2D bubbleTex = GuideSacrificeSystem.TexGuidePanicBubble?.Value;
+            if (p != null && p.active && bubbleTex != null)
+            {
+                const int bw = 80;
+                const int bh = 64;
+                int bFrame = ((int)Main.GameUpdateCount / 10) % 4;
+                Rectangle bSrc = new Rectangle(0, bFrame * bh, bw, bh);
+                Vector2 bPos = p.Top - screenPos + new Vector2(npc.direction * 8f, -24f);
+                spriteBatch.Draw(bubbleTex, bPos, bSrc, Color.White, 0f, new Vector2(bw * 0.5f, bh * 0.5f), 0.52f, SpriteEffects.None, 0f);
+            }
         }
     }
 }

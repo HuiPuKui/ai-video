@@ -37,8 +37,8 @@ namespace TerrariaChaosLab.Systems
             if (EocBreakoutSystem.ShouldBlockItemUseForGrab())
                 return false;
 
-            // Prevent swinging weapons when holding/throwing the real Guide by his shirt collar!
-            if (GuideSacrificeSystem.ShouldBlockItemUse())
+            // Prevent swinging weapons when holding/throwing the real Guide or while on Win11 desktop rooftop!
+            if (GuideSacrificeSystem.ShouldBlockItemUse() || WofBreakoutSystem.WofRooftopActive)
                 return false;
 
             return base.CanUseItem(item);
@@ -72,6 +72,31 @@ namespace TerrariaChaosLab.Systems
 
         public override void PreUpdateMovement()
         {
+            if (WofBreakoutSystem.WofRooftopActive && !Player.dead)
+            {
+                Player.velocity = Vector2.Zero;
+                return;
+            }
+
+            if (GuideSacrificeSystem.IsRevengeHoisting && !Player.dead)
+            {
+                Player.velocity = Vector2.Zero;
+                return;
+            }
+
+            // During active Wall of Flesh horizontal window crush, nudge player toward right-side crush zone & spray panic smoke
+            if (WofBreakoutSystem.WofHorizontalCrushActive && WofBreakoutSystem.WofCrushStage >= 1 && !Player.dead)
+            {
+                if (Player.velocity.X < 0f)
+                    Player.velocity.X *= 0.25f;
+
+                if (WofBreakoutSystem.WofCrushStage >= 2 && Main.rand.NextBool(3))
+                {
+                    int d = Dust.NewDust(Player.TopLeft, Player.width, Player.height, DustID.Smoke, 1.2f, -0.5f, 100, default, 1.2f);
+                    Main.dust[d].noGravity = true;
+                }
+            }
+
             // During active hydraulic crush hits 1 & 2, clamp vertical jumping so player feels trapped between window edges
             if (BreakoutBridgeSystem.CrushLockActive && BreakoutBridgeSystem.CrushStage >= 1 && !Player.dead)
             {

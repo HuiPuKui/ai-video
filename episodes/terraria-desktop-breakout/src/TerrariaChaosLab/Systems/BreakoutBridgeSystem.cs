@@ -74,6 +74,7 @@ namespace TerrariaChaosLab.Systems
             if (Main.dedServ) return;
 
             On_Main.DrawNPCDirect += Hook_DrawNPCDirect;
+            On_Main.DrawWoF += Hook_DrawWoF;
             IL_Main.DoUpdate += Hook_DoUpdateNoUnfocusPause;
             if (Main.instance != null)
             {
@@ -98,6 +99,7 @@ namespace TerrariaChaosLab.Systems
         public override void Unload()
         {
             On_Main.DrawNPCDirect -= Hook_DrawNPCDirect;
+            On_Main.DrawWoF -= Hook_DrawWoF;
             IL_Main.DoUpdate -= Hook_DoUpdateNoUnfocusPause;
             if (_savedInactiveSleep && Main.instance != null)
                 Main.instance.InactiveSleepTime = _origInactiveSleepTime;
@@ -108,6 +110,7 @@ namespace TerrariaChaosLab.Systems
             _hasLastNpcScreenPos = false;
             ResetRuntimeFlags();
             EocBreakoutSystem.ClearOverlayControlFlags();
+            WofBreakoutSystem.ClearOverlayControlFlags();
             EventRing.Clear();
         }
 
@@ -116,7 +119,15 @@ namespace TerrariaChaosLab.Systems
             _hasLastNpcScreenPos = false;
             ResetRuntimeFlags();
             EocBreakoutSystem.ClearOverlayControlFlags();
+            WofBreakoutSystem.ClearOverlayControlFlags();
             EventRing.Clear();
+        }
+
+        private void Hook_DrawWoF(On_Main.orig_DrawWoF orig, Main self)
+        {
+            if (WofBreakoutSystem.WofOverlayOwnsDraw)
+                return;
+            orig(self);
         }
 
         private void Hook_DrawNPCDirect(On_Main.orig_DrawNPCDirect orig, Main self, SpriteBatch spriteBatch, NPC rCurrentNPC, bool behindTiles, Vector2 screenPos)
@@ -132,6 +143,9 @@ namespace TerrariaChaosLab.Systems
                 return;
 
             if (rCurrentNPC.type == NPCID.EyeofCthulhu && EocBreakoutSystem.ModUiOwnsEocDraw)
+                return;
+
+            if (WofBreakoutSystem.WofOverlayOwnsDraw && WofBreakoutSystem.IsWofPart(rCurrentNPC.type))
                 return;
 
             orig(self, spriteBatch, rCurrentNPC, behindTiles, screenPos);
@@ -151,7 +165,7 @@ namespace TerrariaChaosLab.Systems
                     i => i.MatchLdsfld(typeof(Main), nameof(Main.netMode))
                 ))
                 {
-                    c.EmitDelegate<Func<int, int>>(netMode => ((OverlayOwnsDraw || EocBreakoutSystem.IsGrabbed || EocBreakoutSystem.OverlayEocTakeover || PrimeBreakoutMode || PrimeTakeover) && !Main.gameMenu) ? 1 : netMode);
+                    c.EmitDelegate<Func<int, int>>(netMode => ((OverlayOwnsDraw || EocBreakoutSystem.IsGrabbed || EocBreakoutSystem.OverlayEocTakeover || PrimeBreakoutMode || PrimeTakeover || WofBreakoutSystem.WofBreakoutMode) && !Main.gameMenu) ? 1 : netMode);
                     Mod.Logger.Info("[DesktopBreakout] Installed unfocused no-pause IL hook.");
                 }
                 else
@@ -308,7 +322,8 @@ namespace TerrariaChaosLab.Systems
                 AssetsExported = true;
                 EocAssetsExported = true;
                 PrimeAssetsExported = true;
-                Mod.Logger.Info("[DesktopBreakout] Exported Skeletron + EoC + SkeletronPrime + UI PNGs.");
+                WofBreakoutSystem.TryExportWofVanillaTextures();
+                Mod.Logger.Info("[DesktopBreakout] Exported Skeletron + EoC + SkeletronPrime + WoF + UI PNGs.");
             }
             catch (Exception ex)
             {
@@ -346,7 +361,7 @@ namespace TerrariaChaosLab.Systems
 
             if (_savedInactiveSleep && Main.instance != null)
             {
-                bool keepAwake = OverlayOwnsDraw || PrimeBreakoutMode || PrimeTakeover || EocBreakoutSystem.IsGrabbed || EocBreakoutSystem.OverlayEocTakeover || EocBreakoutSystem.OverlayEocMouseGrabbed;
+                bool keepAwake = OverlayOwnsDraw || PrimeBreakoutMode || PrimeTakeover || EocBreakoutSystem.IsGrabbed || EocBreakoutSystem.OverlayEocTakeover || EocBreakoutSystem.OverlayEocMouseGrabbed || WofBreakoutSystem.WofBreakoutMode;
                 TimeSpan want = keepAwake ? TimeSpan.Zero : _origInactiveSleepTime;
                 if (Main.instance.InactiveSleepTime != want)
                     Main.instance.InactiveSleepTime = want;
@@ -356,10 +371,11 @@ namespace TerrariaChaosLab.Systems
             {
                 _overlayHeartbeatTicks--;
             }
-            else if (OverlayOwnsDraw || BossTakeover || BreakoutMode || PrimeBreakoutMode || PrimeTakeover || LockMidnight || EocBreakoutSystem.OverlayEocTakeover || EocBreakoutSystem.OverlayEocMouseGrabbed)
+            else if (OverlayOwnsDraw || BossTakeover || BreakoutMode || PrimeBreakoutMode || PrimeTakeover || LockMidnight || EocBreakoutSystem.OverlayEocTakeover || EocBreakoutSystem.OverlayEocMouseGrabbed || WofBreakoutSystem.WofBreakoutMode)
             {
                 ResetRuntimeFlags();
                 EocBreakoutSystem.ClearOverlayControlFlags();
+                WofBreakoutSystem.ClearOverlayControlFlags();
             }
 
             if (LockMidnight)
@@ -430,6 +446,7 @@ namespace TerrariaChaosLab.Systems
                     }
 
                     EocBreakoutSystem.SyncOverlayControl(latest);
+                    WofBreakoutSystem.SyncOverlayControl(latest);
                 }
             }
             catch (SocketException)
@@ -575,6 +592,12 @@ namespace TerrariaChaosLab.Systems
             if (player == null || !player.active) return;
 
             var bp = player.GetModPlayer<BreakoutPlayer>();
+
+            if (!string.IsNullOrEmpty(pkt.Command) && pkt.Command.StartsWith("WOF_", StringComparison.Ordinal))
+            {
+                if (WofBreakoutSystem.HandleCommand(player, bp, pkt))
+                    return;
+            }
 
             switch (pkt.Command)
             {
@@ -1248,11 +1271,13 @@ namespace TerrariaChaosLab.Systems
                     AssetsExported = AssetsExported,
                     EocAssetsExported = EocAssetsExported,
                     PrimeAssetsExported = PrimeAssetsExported,
-                    State = PrimeTakeover ? "PrimeChoreo"
+                    WofAssetsExported = WofBreakoutSystem.WofAssetsExported,
+                    State = WofBreakoutSystem.WofBreakoutMode ? (WofBreakoutSystem.WofRooftopActive ? "WofRooftop" : "WofBreakout")
+                        : (PrimeTakeover ? "PrimeChoreo"
                         : (PrimeBreakoutMode ? "PrimeBreakout"
                         : (EocBreakoutSystem.State != EocActionState.Vanilla
                             ? $"Eoc-{EocBreakoutSystem.State}"
-                            : (CrushLockActive ? $"Crush-{CrushStage}" : (BossTakeover ? "Choreo" : (BreakoutMode ? "VanillaBreakout" : "InGame")))))
+                            : (CrushLockActive ? $"Crush-{CrushStage}" : (BossTakeover ? "Choreo" : (BreakoutMode ? "VanillaBreakout" : "InGame"))))))
                 };
 
                 if (pkt.InWorld)
@@ -1267,6 +1292,22 @@ namespace TerrariaChaosLab.Systems
                     Vector2 pv = WorldToViewport(player.Center, activeScreenPos, zoom);
                     pkt.PlayerVx = pv.X;
                     pkt.PlayerVy = pv.Y;
+
+                    // Wall of Flesh (Episode 5) telemetry
+                    int wofIdx = WofBreakoutSystem.FindWallOfFlesh();
+                    pkt.Wof.Active = wofIdx != -1;
+                    pkt.Wof.WhoAmI = wofIdx;
+                    if (wofIdx != -1)
+                    {
+                        pkt.Wof.Life = Main.npc[wofIdx].life;
+                        pkt.Wof.LifeMax = Main.npc[wofIdx].lifeMax;
+                    }
+                    pkt.Wof.GuideSacrificed = WofBreakoutSystem.GuideSacrificedFlag;
+                    pkt.Wof.RooftopActive = WofBreakoutSystem.WofRooftopActive;
+                    pkt.Wof.PlayerSpriteExported = WofBreakoutSystem.PlayerSpriteExported;
+                    pkt.Wof.GunSpriteExported = WofBreakoutSystem.GunSpriteExported;
+                    pkt.Wof.GunName = WofBreakoutSystem.ExportedGunName;
+                    pkt.Wof.RevengeState = GuideSacrificeSystem.RevengeState.ToString();
 
                     // Top-right UI Heart & Mana Star viewport coords for DesktopOverlay
                     pkt.HeartSlots = ResourceUiOverlay.BuildHeartDtos();

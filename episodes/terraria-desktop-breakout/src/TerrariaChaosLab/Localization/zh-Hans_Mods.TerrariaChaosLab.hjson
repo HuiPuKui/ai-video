@@ -14,4 +14,5 @@ Keybinds: {
 	EocRetch.DisplayName: 克眼：停下干呕并吐出心心
 	GuideGrabThrow.DisplayName: 血肉墙开局：拎起/扔出真向导
 	GuideReset.DisplayName: 血肉墙开局：重置向导并清肉山
+	GuideRevengeTrigger.DisplayName: 血肉墙结局：向导复仇抓主角扔岩浆
 }

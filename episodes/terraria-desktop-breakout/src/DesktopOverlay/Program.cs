@@ -148,16 +148,21 @@ internal static class Program
         }
 
         bool launchPrime = args.Any(a => a.Equals("--prime", StringComparison.OrdinalIgnoreCase));
+        bool launchWof = args.Any(a => a.Equals("--wof", StringComparison.OrdinalIgnoreCase));
         Win32.EnablePerMonitorDpi();
         Win32.timeBeginPeriod(1);
 
-        Console.Title = launchPrime
-            ? "EP03 机械骷髅王 Desktop Breakout Director"
-            : "Terraria Desktop Breakout Director (EP01/EP02)";
+        Console.Title = launchWof
+            ? "EP05 血肉墙 (Wall of Flesh) Desktop Breakout Director"
+            : (launchPrime
+                ? "EP03 机械骷髅王 Desktop Breakout Director"
+                : "Terraria Desktop Breakout Director (EP01/EP02)");
         Console.WriteLine("================================================================");
-        Console.WriteLine(launchPrime
-            ? "  EP03 机械骷髅王 (Skeletron Prime 4-Arm) — 独立启动模式        "
-            : "  Terraria Desktop Breakout Director — Real Win11 Choreography  ");
+        Console.WriteLine(launchWof
+            ? "  EP05 血肉墙 (Wall of Flesh) — 真实窗口双向联动导演模式       "
+            : (launchPrime
+                ? "  EP03 机械骷髅王 (Skeletron Prime 4-Arm) — 独立启动模式        "
+                : "  Terraria Desktop Breakout Director — Real Win11 Choreography  "));
         Console.WriteLine("================================================================");
         Console.WriteLine("Looking for running tModLoader window (SDL_app)...");
 
@@ -184,7 +189,22 @@ internal static class Program
         Console.WriteLine($"Found tModLoader: HWND=0x{tmlHwnd.ToInt64():X} PID={tmlPid} Title='{tmlTitle}'");
         Console.WriteLine($"Target Monitor  : ({mon.Left},{mon.Top}) {mon.Width}x{mon.Height} -> Overlay {ovW}x{ovH}");
         Console.WriteLine();
-        if (launchPrime)
+        if (launchWof)
+        {
+            Console.WriteLine("--- EP05 血肉墙（42 秒实机真窗口）拍前准备 & 快捷键 ---");
+            Console.WriteLine("  [Num 8 / F9]  拍前准备：预开真实 Win11《Windows Defender 防火墙》窗口并停泊待命 + 导出人物贴图");
+            Console.WriteLine("  [游戏内按 G]  揪起真向导胸前衣服举高高 -> 左键扔进岩浆 -> 血肉墙自动从屏幕最左侧破壁而出！");
+            Console.WriteLine("  [Num 1 / F2]  手动触发：血肉墙从屏幕最左侧出场（窗内朝左开枪自动撞左边框弹回！）");
+            Console.WriteLine("  [Num 2 / F4]  主角跳上真实 Win11 窗口顶部（A/D 走动，按住左键扫射肉山，命中 10 发自动出盾！）");
+            Console.WriteLine("  [Num 3 / F7]  肉山拽出真实 Win11《Windows Defender 防火墙》窗口挡子弹！");
+            Console.WriteLine("  [真鼠标拖左]  直接用鼠标抓住泰拉标题栏拖到肉山左侧绕后 -> 自动掉头偷袭 -> 1.3s 后肉山狂卷之舌甩回右边！");
+            Console.WriteLine("  [Num 4 / F11] 手动辅助把泰拉窗口滑到肉山左边（或立刻触发甩回右边）");
+            Console.WriteLine("  [Num 5 / F5]  触手把窗顶主角扣篮砸回游戏 + 横向挤压至系统最小宽度 -> 压死后肉山直接碾过离场！");
+            Console.WriteLine("  [Num 6 / F3]  手动触发大结局：向导复活反抓主角扔岩浆（正常压死复活后也会自动触发；游戏内按 J 可单测）");
+            Console.WriteLine("  [Num 0]       傻瓜一键顺序推演下一步 | [Num . / F12] 全部复位 | [Num - / F6] 安全退出");
+            Console.WriteLine();
+        }
+        else if (launchPrime)
         {
             Console.WriteLine("--- 首次准备（只做一次，记住你底部 HERO 模组 3 个按钮位置）---");
             Console.WriteLine("  [Num 9 / F10] 依次按 3 下校准 HERO 模组：");
@@ -240,10 +260,12 @@ internal static class Program
         using var splitCtrl = new WindowSplitController();
         using var primeGags = new PrimeDesktopGags(SharedAssetDir);
         using var primeCtrl = new PrimeOverlayController(SharedAssetDir);
-        Console.CancelKeyPress += (_, _) => { try { primeCtrl.EmergencyRestoreAll(); splitCtrl.Restore(); primeGags.Dispose(); } catch { } };
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { primeCtrl.EmergencyRestoreAll(); splitCtrl.Restore(); primeGags.Dispose(); } catch { } };
+        using var wofCtrl = new WofOverlayController(SharedAssetDir);
+        Console.CancelKeyPress += (_, _) => { try { wofCtrl.Dispose(); primeCtrl.EmergencyRestoreAll(); splitCtrl.Restore(); primeGags.Dispose(); } catch { } };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { wofCtrl.Dispose(); primeCtrl.EmergencyRestoreAll(); splitCtrl.Restore(); primeGags.Dispose(); } catch { } };
         bool eocMode = false;
-        bool primeMode = launchPrime; // run_prime_ep03.bat passes --prime; run_overlay.bat stays on EP01/EP02!
+        bool primeMode = launchPrime && !launchWof; // run_prime_ep03.bat passes --prime; run_wof_ep05.bat passes --wof!
+        bool wofMode = launchWof;
         int primeHeroCalStep = 0;
         int eocStep = 0;
         bool eocDirActive = false;
@@ -496,6 +518,7 @@ internal static class Program
                 // 1. Load exported vanilla textures
                 eocCtrl.TryLoadTextures(now);
                 primeCtrl.TryLoadTextures(now);
+                wofCtrl.TryLoadTextures(now);
                 if ((!texLoaded || !skullTexLoaded) && now - lastTexCheck > 0.5)
                 {
                     lastTexCheck = now;
@@ -567,7 +590,7 @@ internal static class Program
                     Win32.ClientToScreen(tmlHwnd, ref cliOrigin);
                 }
 
-                if (!splitCtrl.IsActive && (phase == OverlayPhase.Idle || phase == OverlayPhase.VanillaBreakout) && !primeMode)
+                if (!splitCtrl.IsActive && (phase == OverlayPhase.Idle || phase == OverlayPhase.VanillaBreakout) && !primeMode && !wofMode)
                 {
                     if (shakeTime <= 0f && winR.Height >= 300)
                     {
@@ -575,6 +598,12 @@ internal static class Program
                         crushOrigWin = winR;
                         origChromeH = Math.Max(0, winR.Height - cliR.Height);
                     }
+                }
+                else if (!splitCtrl.IsActive && wofMode && wofCtrl.Phase == WofPhase.Idle && shakeTime <= 0f && winR.Height >= 300)
+                {
+                    origWinRect = winR;
+                    crushOrigWin = winR;
+                    origChromeH = Math.Max(0, winR.Height - cliR.Height);
                 }
                 else if (!splitCtrl.IsActive && primeMode && (primeCtrl.Phase == PrimePhase.Idle || primeCtrl.Phase == PrimePhase.VanillaBreakout) && shakeTime <= 0f && winR.Height >= 300)
                 {
@@ -611,16 +640,30 @@ internal static class Program
                     eocCtrl.ResetState();
                     if (splitCtrl.IsActive) splitCtrl.Restore();
                     if (primeMode) primeCtrl.ResetState(tmlHwnd, overlayHwnd, tmlTitle, splitCtrl, primeGags, cmd => QueueCommand(cmd), despawn: false);
+                    if (wofMode) wofCtrl.ResetState(tmlHwnd, tmlTitle, mon, Win32.GetWorkAreaForWindow(tmlHwnd), props, (cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg), despawn: false);
                     primeHeroCalStep = 0;
                     if (!string.IsNullOrEmpty(tmlTitle))
                         Win32.SafeSetWindowText(tmlHwnd, tmlTitle);
 
-                    // Cycle: EP03 Prime -> EP01 Skeletron -> EP02 EoC -> EP03 Prime
-                    if (primeMode)
+                    // Cycle: EP05 WoF -> EP01 Skeletron -> EP02 EoC -> EP03 Prime -> EP05 WoF
+                    if (wofMode)
                     {
+                        wofMode = false;
                         primeMode = false;
                         eocMode = false;
                         Console.WriteLine("[MODE] Switched to EP01 Skeletron (骷髅王) Mode.");
+                    }
+                    else if (primeMode)
+                    {
+                        primeMode = false;
+                        eocMode = false;
+                        wofMode = true;
+                        phase = OverlayPhase.Idle;
+                        phaseTime = 0;
+                        Console.WriteLine("============================================================");
+                        Console.WriteLine("[MODE] EP05 Wall of Flesh (血肉墙真实窗口整活) ON!");
+                        Console.WriteLine("  [Num 8 / F9] 预开真实 Win11 防火墙窗 | [Num 1..6] 分步控制 | [Num 0] 下一步");
+                        Console.WriteLine("============================================================");
                     }
                     else if (!eocMode)
                     {
@@ -649,6 +692,50 @@ internal static class Program
                         Console.WriteLine("  [Num 3 / F7]  机械双臂拍合还原窗口   [Num . / F12] 重置");
                         Console.WriteLine("============================================================");
                     }
+                }
+                else if (wofMode)
+                {
+                    RECT workR = Win32.GetWorkAreaForWindow(tmlHwnd);
+                    if (trigPrep)
+                    {
+                        wofCtrl.PrepareFirewallAndAssets(tmlHwnd, mon, workR, (cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg));
+                    }
+                    if (pNum0)
+                    {
+                        wofCtrl.TriggerNextStep(tmlHwnd, winR, mon, workR, ovX, ovY, (cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg), SpawnBurst);
+                    }
+                    if (trigBreakout || pDirector)
+                    {
+                        wofCtrl.StartBreakoutFromLeft(tmlHwnd, winR, mon, workR, (cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg));
+                    }
+                    if (trigFileThrow)
+                    {
+                        wofCtrl.StartPlayerRooftop(winR, (cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg), SpawnBurst);
+                    }
+                    if (trigTrash)
+                    {
+                        wofCtrl.StartFirewallShield(tmlHwnd, mon, workR);
+                    }
+                    if (trigRip)
+                    {
+                        wofCtrl.TriggerDragLeftOrWhip(tmlHwnd, winR, mon, (cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg));
+                    }
+                    if (trigDebug)
+                    {
+                        wofCtrl.StartDunkAndHorizontalCrush(winR, mon, ovX, ovY);
+                    }
+                    if (trigCrush || trigTaunt)
+                    {
+                        wofCtrl.TriggerGuideRevengeManual((cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg));
+                    }
+                    if (trigReset)
+                    {
+                        wofCtrl.ResetState(tmlHwnd, tmlTitle, mon, workR, props, (cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg), despawn: true);
+                        Console.WriteLine("[WOF RESET] 已关闭防火墙窗口、还原泰拉真窗口并重置血肉墙。");
+                    }
+
+                    pDirector = pNum0 = trigPrep = trigCal = false;
+                    trigBreakout = trigFileThrow = trigTrash = trigRip = trigDebug = trigCrush = trigTaunt = trigReset = false;
                 }
                 else if (primeMode)
                 {
@@ -1431,6 +1518,8 @@ internal static class Program
                                 }
                                 if (ev.Kind.StartsWith("eoc_", StringComparison.Ordinal))
                                     eocCtrl.HandleBorderEvent(ev, ep, SpawnBurst, ref shakeTime, ref shakeAmp);
+                                if (wofMode && ev.Kind.StartsWith("wof_", StringComparison.Ordinal))
+                                    wofCtrl.HandleBorderEvent(ev, ep, tmlHwnd, winR, mon, Win32.GetWorkAreaForWindow(tmlHwnd), (cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg), SpawnBurst, ref shakeTime, ref shakeAmp);
                                 break;
                         }
                     }
@@ -2601,6 +2690,29 @@ internal static class Program
                     ref shakeTime,
                     ref shakeAmp);
 
+                // 10.7 Update Wall of Flesh (EP05) real-desktop breakout, rooftop gunplay, real Win11 Firewall shield, drag-behind whip & horizontal squeeze!
+                if (wofMode)
+                {
+                    wofCtrl.Update(
+                        dt,
+                        now,
+                        tmlHwnd,
+                        overlayHwnd,
+                        tmlTitle,
+                        winR,
+                        mon,
+                        Win32.GetWorkAreaForWindow(tmlHwnd),
+                        ovX,
+                        ovY,
+                        ovW,
+                        ovH,
+                        props,
+                        (cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg),
+                        SpawnBurst,
+                        ref shakeTime,
+                        ref shakeAmp);
+                }
+
                 // 11. Send UDP control packet back to tModLoader (60Hz)
                 Vector2 headVp = OverlayToViewport(targetHeadOv.X, targetHeadOv.Y);
                 Vector2 leftVp = OverlayToViewport(targetLeftOv.X, targetLeftOv.Y);
@@ -2665,7 +2777,14 @@ internal static class Program
                     TargetPrimeHeadVy = primeHeadVp.Y,
                     TargetPrimeArmVx = primeArmVx,
                     TargetPrimeArmVy = primeArmVy,
-                    TargetPrimeArmRot = primeArmRot
+                    TargetPrimeArmRot = primeArmRot,
+                    WofBreakoutMode = wofMode && wofCtrl.WofBreakoutMode,
+                    WofOverlayOwnsDraw = wofMode && wofCtrl.WofOverlayOwnsDraw && wofCtrl.TexturesLoaded,
+                    WofRooftopActive = wofMode && wofCtrl.WofRooftopActive,
+                    WofLeftBounceActive = wofMode && wofCtrl.WofLeftBounceActive,
+                    WofHorizontalCrushActive = wofMode && wofCtrl.WofHorizontalCrushActive,
+                    WofCrushStage = wofMode ? wofCtrl.WofCrushStage : 0,
+                    WofFrontVx = wofMode ? OverlayToViewport(wofCtrl.WofFrontOvX, ovH * 0.5f).X : 0f
                 };
 
                 try
@@ -2845,6 +2964,12 @@ internal static class Program
                         ViewportToOverlay);
                 }
 
+                // EP05 Wall of Flesh full-screen 1080p breakout, rooftop player/gun & real Firewall interaction
+                if (wofMode && wofCtrl.WofBreakoutMode)
+                {
+                    wofCtrl.Render(winR, ovX, ovY, ovW, ovH);
+                }
+
                 // Shattered tumbling Skeletron debris pieces bouncing across taskbar!
                 if (phase == OverlayPhase.SkeletronShattered && texLoaded)
                 {
@@ -2931,6 +3056,8 @@ internal static class Program
         }
         finally
         {
+            if (wofMode)
+                wofCtrl.ResetState(tmlHwnd, tmlTitle, mon, Win32.GetWorkAreaForWindow(tmlHwnd), props, (cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg), despawn: true);
             splitCtrl.Restore();
             primeGags.Dispose();
             if (Win32.IsWindow(tmlHwnd))
@@ -2943,7 +3070,7 @@ internal static class Program
 
             try
             {
-                var bye = new OverlayToTmlPacket { Seq = ++txSeq, Command = primeMode ? "PRIME_DESPAWN" : "RESET", CommandId = ++cmdId };
+                var bye = new OverlayToTmlPacket { Seq = ++txSeq, Command = wofMode ? "WOF_DESPAWN" : (primeMode ? "PRIME_DESPAWN" : "RESET"), CommandId = ++cmdId };
                 byte[] b = JsonSerializer.SerializeToUtf8Bytes(bye);
                 udpTx.Send(b, b.Length, tmlEp);
             }
@@ -2959,6 +3086,7 @@ internal static class Program
                 Raylib.UnloadTexture(texSkull);
 
             // Explicitly unload controller OpenGL textures BEFORE destroying the Raylib GL context!
+            wofCtrl.Dispose();
             primeCtrl.Dispose();
             eocCtrl.Dispose();
             props.Dispose();

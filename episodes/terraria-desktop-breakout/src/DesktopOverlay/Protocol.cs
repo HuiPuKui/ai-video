@@ -126,6 +126,20 @@ public class PrimeDto
     public List<PrimeArmDto> Arms { get; set; } = new();
 }
 
+public class WofDto
+{
+    public bool Active { get; set; }
+    public int WhoAmI { get; set; }
+    public int Life { get; set; }
+    public int LifeMax { get; set; }
+    public bool GuideSacrificed { get; set; }
+    public bool RooftopActive { get; set; }
+    public bool PlayerSpriteExported { get; set; }
+    public bool GunSpriteExported { get; set; }
+    public string GunName { get; set; } = "";
+    public string RevengeState { get; set; } = "None";
+}
+
 public class TmlToOverlayPacket
 {
     public long Seq { get; set; }
@@ -138,6 +152,7 @@ public class TmlToOverlayPacket
     public bool AssetsExported { get; set; }
     public bool EocAssetsExported { get; set; }
     public bool PrimeAssetsExported { get; set; }
+    public bool WofAssetsExported { get; set; }
     public string State { get; set; } = "Idle";
 
     public bool PlayerAlive { get; set; }
@@ -168,6 +183,7 @@ public class TmlToOverlayPacket
     public List<UiSlotDto> ManaSlots { get; set; } = new();
 
     public PrimeDto Prime { get; set; } = new();
+    public WofDto Wof { get; set; } = new();
 
     public List<ProjDto> Projectiles { get; set; } = new();
     public List<ProjDto> Servants { get; set; } = new();
@@ -223,4 +239,13 @@ public class OverlayToTmlPacket
     public float[] TargetPrimeArmVx { get; set; } = new float[4];
     public float[] TargetPrimeArmVy { get; set; } = new float[4];
     public float[] TargetPrimeArmRot { get; set; } = new float[4];
+
+    // Wall of Flesh (Episode 5)
+    public bool WofBreakoutMode { get; set; }
+    public bool WofOverlayOwnsDraw { get; set; }
+    public bool WofRooftopActive { get; set; }
+    public bool WofLeftBounceActive { get; set; }
+    public bool WofHorizontalCrushActive { get; set; }
+    public int WofCrushStage { get; set; }
+    public float WofFrontVx { get; set; }
 }
