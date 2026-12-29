@@ -927,7 +927,7 @@ namespace TerrariaChaosLab.Systems
                 float squirm = MathF.Sin(_revengeTicks * 0.46f) * 0.17f + MathF.Sin(_revengeTicks * 0.89f) * 0.09f;
                 RevengePendulumAngle = MathHelper.Clamp(squirm + guide.velocity.X * -0.055f, -0.46f, 0.46f);
                 Vector2 squirmJitter = new Vector2(MathF.Sin(_revengeTicks * 0.65f) * 1.6f, MathF.Cos(_revengeTicks * 0.82f) * 1.5f);
-                Vector2 hoistPos = guide.Center + new Vector2(guide.direction * 20f, -34f) + squirmJitter;
+                Vector2 hoistPos = guide.Center + new Vector2(guide.direction * 14f, -26f) + squirmJitter;
                 player.Center = hoistPos;
                 player.velocity = Vector2.Zero;
                 player.direction = -guide.direction;

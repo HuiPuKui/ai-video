@@ -24,9 +24,50 @@ namespace TerrariaChaosLab.Global
             if (!GuideSacrificeSystem.IsTrackedGuide(npc))
                 return true;
 
-            // During Guide Revenge, draw normal vanilla Guide (PostDraw adds raised collar-grab arm + panic bubble!)
+            // During Guide Revenge hoist/throw, draw vanilla Guide using his REAL built-in raised-arm frame
+            // (frame num36-4 / num36-5 in NPC_22.png) combined with walking legs — 100% authentic 2 arms, NEVER 3 arms!
             if (npc.whoAmI == GuideSacrificeSystem.RevengeGuideWhoAmI && GuideSacrificeSystem.RevengeState != GuideRevengeState.None)
-                return true;
+            {
+                bool hoisting = GuideSacrificeSystem.IsRevengeHoisting;
+                bool throwFollow = GuideSacrificeSystem.RevengeGuideThrowArmTicks > 0;
+                if (!hoisting && !throwFollow)
+                    return true;
+
+                Texture2D guideTex = Terraria.GameContent.TextureAssets.Npc[NPCID.Guide]?.Value;
+                if (guideTex == null)
+                    return true;
+
+                int totalFrames = System.Math.Max(1, Main.npcFrameCount[NPCID.Guide]);
+                int attackFrames = NPCID.Sets.AttackFrameCount[NPCID.Guide];
+                int num36 = System.Math.Max(6, totalFrames - attackFrames);
+                int fw = guideTex.Width;
+                int fh = guideTex.Height / totalFrames;
+
+                // Vanilla Town NPC frames: num36-4 = arm raised high (hoisting!), num36-5 = arm swung forward (throw!)
+                int topFrameIdx = System.Math.Clamp(hoisting ? (num36 - 4) : (num36 - 5), 0, totalFrames - 1);
+                int legFrameIdx = (hoisting && System.Math.Abs(npc.velocity.X) > 0.35f)
+                    ? System.Math.Clamp(npc.frame.Y / System.Math.Max(1, fh), 0, totalFrames - 1)
+                    : topFrameIdx;
+
+                SpriteEffects fx = npc.spriteDirection == 1 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+                Vector2 footPos = new Vector2(npc.Center.X, npc.Bottom.Y + 4f + npc.gfxOffY) - screenPos;
+
+                if (legFrameIdx == topFrameIdx)
+                {
+                    Rectangle fullSrc = new Rectangle(0, topFrameIdx * fh, fw, fh);
+                    spriteBatch.Draw(guideTex, footPos, fullSrc, drawColor, npc.rotation, new Vector2(fw * 0.5f, fh), npc.scale, fx, 0f);
+                }
+                else
+                {
+                    int splitY = (int)(fh * 0.64f); // Clean waist seam (~36px on 56px vanilla NPC frame)
+                    int legH = fh - splitY;
+                    Rectangle topSrc = new Rectangle(0, topFrameIdx * fh, fw, splitY);
+                    Rectangle botSrc = new Rectangle(0, legFrameIdx * fh + splitY, fw, legH);
+                    spriteBatch.Draw(guideTex, footPos - new Vector2(0f, legH * npc.scale), topSrc, drawColor, npc.rotation, new Vector2(fw * 0.5f, splitY), npc.scale, fx, 0f);
+                    spriteBatch.Draw(guideTex, footPos, botSrc, drawColor, npc.rotation, new Vector2(fw * 0.5f, legH), npc.scale, fx, 0f);
+                }
+                return false;
+            }
 
             // While held aloft, GuideCollarGrabLayer draws the Guide cleanly BETWEEN Player Torso and Player Front Arm!
             if (GuideSacrificeSystem.State == GuideSacrificeState.Holding)
@@ -57,54 +98,12 @@ namespace TerrariaChaosLab.Global
 
         public override void PostDraw(NPC npc, SpriteBatch spriteBatch, Vector2 screenPos, Color drawColor)
         {
-            if (npc.whoAmI != GuideSacrificeSystem.RevengeGuideWhoAmI)
+            if (npc.whoAmI != GuideSacrificeSystem.RevengeGuideWhoAmI || !GuideSacrificeSystem.IsRevengeHoisting)
                 return;
 
-            bool hoisting = GuideSacrificeSystem.IsRevengeHoisting;
-            bool throwFollow = GuideSacrificeSystem.RevengeGuideThrowArmTicks > 0;
-            if (!hoisting && !throwFollow)
-                return;
-
-            // Draw pixel-crisp raised Guide arm gripping the struggling player's collar (and whipping forward on throw!)
-            Texture2D px = Terraria.GameContent.TextureAssets.MagicPixel.Value;
+            // Draw ONLY the crisp pixel panic bubble (!? / !!!) above the hoisted struggling REAL player's head!
             Player p = Main.LocalPlayer;
-            if (px != null)
-            {
-                Vector2 shoulder = npc.Center + new Vector2(npc.direction * 4f, -4f);
-                Vector2 handTarget;
-                if (hoisting && p != null && p.active)
-                {
-                    handTarget = p.Center + new Vector2(-npc.direction * 2f, -10f);
-                }
-                else
-                {
-                    float t = 1f - (GuideSacrificeSystem.RevengeGuideThrowArmTicks / 20f);
-                    float eased = 1f - (1f - t) * (1f - t) * (1f - t);
-                    Vector2 startHand = shoulder + new Vector2(npc.direction * 14f, -24f);
-                    Vector2 endHand = shoulder + new Vector2(npc.direction * 20f, 10f);
-                    handTarget = Vector2.Lerp(startHand, endHand, eased);
-                }
-
-                Vector2 delta = handTarget - shoulder;
-                float len = delta.Length();
-                if (len > 2f)
-                {
-                    float rot = delta.ToRotation();
-                    Vector2 shScr = shoulder - screenPos;
-                    Color outline = new Color(36, 22, 16);
-                    Color sleeve = Color.Lerp(drawColor, new Color(215, 198, 168), 0.35f);
-                    Color skin = Color.Lerp(drawColor, new Color(245, 194, 154), 0.35f);
-
-                    // Dark pixel outline + Guide shirt sleeve + hand gripping collar
-                    spriteBatch.Draw(px, shScr, new Rectangle(0, 0, 1, 1), outline, rot, new Vector2(0f, 0.5f), new Vector2(len + 2f, 8f), SpriteEffects.None, 0f);
-                    spriteBatch.Draw(px, shScr, new Rectangle(0, 0, 1, 1), sleeve, rot, new Vector2(0f, 0.5f), new Vector2(len * 0.65f, 4f), SpriteEffects.None, 0f);
-                    Vector2 wristScr = Vector2.Lerp(shoulder, handTarget, 0.62f) - screenPos;
-                    spriteBatch.Draw(px, wristScr, new Rectangle(0, 0, 1, 1), skin, rot, new Vector2(0f, 0.5f), new Vector2(len * 0.42f, 4f), SpriteEffects.None, 0f);
-                }
-            }
-
-            // Draw crisp pixel panic bubble (!? / !!!) above the hoisted struggling REAL player's head!
-            if (hoisting && p != null && p.active)
+            if (p != null && p.active)
             {
                 Texture2D bubbleTex = GuideSacrificeSystem.TexGuidePanicBubble?.Value;
                 if (bubbleTex != null)
