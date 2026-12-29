@@ -175,22 +175,19 @@ public sealed class WofOverlayController : IDisposable
     private bool _didLidSlapSfx;
     private RECT _dunkBaseWinRect;
 
-    // Horizontal 3-surge squeeze (same crisp zero-flicker cadence as EP01 Skeletron!) -> sweep right off screen!
+    // Uniform relentless horizontal squeeze -> Windows real minimum width -> kill -> Wall of Flesh sweeps straight past!
     private RECT _crushBaseWinRect;
     private int _crushAnchorRight;
     private int _crushStage;
-    private int _crushSubPhase; // 0=approach, 1=surge1, 2=hold1, 3=surge2, 4=hold2, 5=surge3->minW, 6=sweepPast, 7=reopen
-    private float _crushSubTimer;
-    private int _crushStartW;
-    private int _crushTargetW1;
-    private int _crushTargetW2;
     private int _crushMinObservedW = 9999;
     private int _crushLastAppliedW = -1;
-    private float _crushSweepStartX;
+    private bool _crushTouchedWindow;
     private bool _crushHit1;
     private bool _crushHit2;
     private bool _crushKilled;
     private bool _crushHitMinWidth;
+    private bool _crushReopening;
+    private float _crushReopenTimer;
     private bool _crushWindowRestored;
     private double _postSweepElapsed;
 
@@ -623,25 +620,23 @@ public sealed class WofOverlayController : IDisposable
         _phaseTime = 0;
         _crushBaseWinRect = winR;
         _crushAnchorRight = Math.Min(mon.Right - 4, winR.Right);
-        _crushStartW = Math.Max(240, winR.Width);
-        _crushTargetW1 = Math.Max(260, (int)MathF.Round(_crushStartW * 0.66f));
-        _crushTargetW2 = Math.Max(220, (int)MathF.Round(_crushStartW * 0.38f));
-        _crushSubPhase = 0;
-        _crushSubTimer = 0f;
         _crushStage = 0;
+        _crushTouchedWindow = false;
         _crushHit1 = false;
         _crushHit2 = false;
         _crushKilled = false;
         _crushHitMinWidth = false;
-        _crushMinObservedW = _crushStartW;
-        _crushLastAppliedW = _crushStartW;
+        _crushReopening = false;
+        _crushReopenTimer = 0f;
+        _crushMinObservedW = Math.Max(240, winR.Width);
+        _crushLastAppliedW = Math.Max(240, winR.Width);
         _crushWindowRestored = false;
         _rooftopPlayerVisible = false;
         _tongueVisible = false;
-        // Bring Wall of Flesh smoothly right behind the left edge so Approach feels weighty & fast
+        // Start Wall of Flesh just outside the left edge of the window so the steady march connects cleanly
         float winLeftOv = winR.Left - mon.Left;
-        if (_wofFrontX < winLeftOv - 220f)
-            _wofFrontX = winLeftOv - 200f;
+        if (_wofFrontX < winLeftOv - 180f)
+            _wofFrontX = winLeftOv - 160f;
     }
 
     public void TriggerGuideRevengeManual(Action<string, int, float, float, int> queueCmd)
@@ -1061,172 +1056,24 @@ public sealed class WofOverlayController : IDisposable
         else if (Phase == WofPhase.HorizontalCrushAndSweep)
         {
             _firewall.UpdatePosition(0f, 0f, dt, overlayHwnd);
-            _crushSubTimer += dt;
 
-            // Helper: apply horizontal resize cleanly with ZERO shake-fight and quantized updates (no 60Hz WM_SIZE storm!)
-            void ApplyCrushWidth(int desiredW, bool force = false)
+            if (_crushReopening)
             {
-                int w = Math.Max(120, desiredW);
-                if (!force && Math.Abs(w - _crushLastAppliedW) < 8) return;
-                _crushLastAppliedW = w;
-                int newLeft = _crushAnchorRight - w;
-                Win32.SetWindowPos(tmlHwnd, IntPtr.Zero, newLeft, _crushBaseWinRect.Top, w, _crushBaseWinRect.Height,
-                    Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
-            }
-
-            // Crisp 3-surge heavy horizontal crush (exact same zero-flicker pacing as EP01 Skeletron!):
-            //   0: Approach left border -> 1: Surge 1 (100%->66%) -> 2: Hold 1 (steady, -65 dmg)
-            //   3: Surge 2 (66%->38%)   -> 4: Hold 2 (steady, -120 dmg) -> 5: Surge 3 (38%->OS minW -> KILL!)
-            //   6: Wall of Flesh sweeps straight right off screen (ZERO further window resize!)
-            //   7: Smooth elastic reopen back to original width -> Guide Revenge!
-            if (_crushSubPhase == 0)
-            {
-                float targetContactX = (_crushBaseWinRect.Left - ovX) + 10f;
-                float k = EaseInCubic(Math.Clamp(_crushSubTimer / 0.42f, 0f, 1f));
-                _wofFrontX = Lerp(_wofFrontX, targetContactX, Math.Clamp(dt * 9f + k * 0.25f, 0f, 1f));
-                if (_crushSubTimer >= 0.42f || _wofFrontX >= targetContactX - 4f)
-                {
-                    _wofFrontX = targetContactX;
-                    _crushSubPhase = 1;
-                    _crushSubTimer = 0f;
-                    _crushStage = 1;
-                    Win32.SafeSetWindowText(tmlHwnd, "泰拉瑞亚：别挤了！！");
-                    spawnBurst(targetContactX, _crushBaseWinRect.Top - ovY + _crushBaseWinRect.Height * 0.5f, 22, "glass");
-                    _overlayShakeTime = 0.14f;
-                    _overlayShakeAmp = 7f;
-                }
-            }
-            else if (_crushSubPhase == 1)
-            {
-                // Surge #1 (0.28s): fast punchy shove 100% -> 66% width!
-                float k = EaseInOutCubic(Math.Clamp(_crushSubTimer / 0.28f, 0f, 1f));
-                int w = (int)MathF.Round(Lerp(_crushStartW, _crushTargetW1, k));
-                ApplyCrushWidth(w, force: k >= 1f);
-                Win32.GetWindowRect(tmlHwnd, out RECT curR);
-                _wofFrontX = (curR.Left - ovX) + 12f;
-
-                if (_crushSubTimer >= 0.28f)
-                {
-                    if (!_crushHit1)
-                    {
-                        _crushHit1 = true;
-                        queueCmd("WOF_CRUSH_HIT_1", 0, 0f, 0f, 65);
-                        spawnBurst(curR.Left - ovX + 4f, curR.Top - ovY + curR.Height * 0.5f, 28, "glass");
-                        spawnBurst(curR.Left - ovX + 8f, curR.Top - ovY + curR.Height * 0.5f, 16, "blood");
-                        _overlayShakeTime = 0.20f;
-                        _overlayShakeAmp = 10f;
-                    }
-                    _crushSubPhase = 2;
-                    _crushSubTimer = 0f;
-                }
-            }
-            else if (_crushSubPhase == 2)
-            {
-                // Hold #1 (0.38s): window completely rock-solid (zero resize flicker!) with ominous shudder on WoF
-                Win32.GetWindowRect(tmlHwnd, out RECT curR);
-                _wofFrontX = (curR.Left - ovX) + 12f + MathF.Sin((float)_totalTime * 48f) * 2.5f;
-                if (_crushSubTimer >= 0.38f)
-                {
-                    _crushSubPhase = 3;
-                    _crushSubTimer = 0f;
-                    _crushStage = 2;
-                    Win32.SafeSetWindowText(tmlHwnd, "要扁了！！");
-                }
-            }
-            else if (_crushSubPhase == 3)
-            {
-                // Surge #2 (0.28s): shove 66% -> 38% width!
-                float k = EaseInOutCubic(Math.Clamp(_crushSubTimer / 0.28f, 0f, 1f));
-                int w = (int)MathF.Round(Lerp(_crushTargetW1, _crushTargetW2, k));
-                ApplyCrushWidth(w, force: k >= 1f);
-                Win32.GetWindowRect(tmlHwnd, out RECT curR);
-                _wofFrontX = (curR.Left - ovX) + 12f;
-
-                if (_crushSubTimer >= 0.28f)
-                {
-                    if (!_crushHit2)
-                    {
-                        _crushHit2 = true;
-                        queueCmd("WOF_CRUSH_HIT_2", 0, 0f, 0f, 120);
-                        spawnBurst(curR.Left - ovX + 4f, curR.Top - ovY + curR.Height * 0.5f, 36, "blood");
-                        spawnBurst(curR.Left - ovX + 4f, curR.Top - ovY + curR.Height * 0.5f, 20, "glass");
-                        _overlayShakeTime = 0.24f;
-                        _overlayShakeAmp = 14f;
-                    }
-                    _crushSubPhase = 4;
-                    _crushSubTimer = 0f;
-                }
-            }
-            else if (_crushSubPhase == 4)
-            {
-                // Hold #2 (0.36s): rock-solid steady hold before final kill squeeze!
-                Win32.GetWindowRect(tmlHwnd, out RECT curR);
-                _wofFrontX = (curR.Left - ovX) + 12f + MathF.Sin((float)_totalTime * 58f) * 3.5f;
-                if (_crushSubTimer >= 0.36f)
-                {
-                    _crushSubPhase = 5;
-                    _crushSubTimer = 0f;
-                    _crushStage = 3;
-                }
-            }
-            else if (_crushSubPhase == 5)
-            {
-                // Surge #3 (0.30s): shove to Windows real minimum width -> KILL player & immediately lock window size!
-                float k = EaseInCubic(Math.Clamp(_crushSubTimer / 0.30f, 0f, 1f));
-                int w = (int)MathF.Round(Lerp(_crushTargetW2, 120f, k));
-                ApplyCrushWidth(w, force: k >= 1f);
-                Win32.GetWindowRect(tmlHwnd, out RECT actualR);
-                if (actualR.Width < _crushMinObservedW)
-                    _crushMinObservedW = actualR.Width;
-                _wofFrontX = (actualR.Left - ovX) + 14f;
-
-                bool osClampedMinWidth = (w <= actualR.Width - 18) || actualR.Width <= 200 || _crushSubTimer >= 0.30f;
-                if (osClampedMinWidth)
-                {
-                    _crushHitMinWidth = true;
-                    if (!_crushKilled)
-                    {
-                        _crushKilled = true;
-                        queueCmd("WOF_CRUSH_KILL", 0, 0f, 0f, 9999);
-                        spawnBurst(actualR.Left - ovX + actualR.Width * 0.5f, actualR.Top - ovY + actualR.Height * 0.5f, 85, "blood");
-                        spawnBurst(actualR.Left - ovX + actualR.Width * 0.5f, actualR.Top - ovY + actualR.Height * 0.5f, 34, "glass");
-                        _overlayShakeTime = 0.36f;
-                        _overlayShakeAmp = 18f;
-                        Console.WriteLine($"[WOF] 已三段挤至系统最小宽度 ({actualR.Width}px) -> 挤死主角，血肉墙直接碾过离场（零闪屏）！");
-                    }
-                    _crushSweepStartX = _wofFrontX;
-                    _crushSubPhase = 6;
-                    _crushSubTimer = 0f;
-                }
-            }
-            else if (_crushSubPhase == 6)
-            {
-                // Window stays 100% STATIC at OS min width (ZERO SetWindowPos!) while Wall of Flesh sweeps straight off the right edge!
-                _wofFrontX += 560f * dt;
-                if (_wofFrontX > ovW + 420f)
-                {
-                    _crushSubPhase = 7;
-                    _crushSubTimer = 0f;
-                    _crushLastAppliedW = -1;
-                }
-            }
-            else
-            {
-                // Smooth 0.38s elastic reopen back to original window rect before Guide Revenge!
-                float k = EaseOutCubic(Math.Clamp(_crushSubTimer / 0.38f, 0f, 1f));
+                _crushReopenTimer += dt;
+                float k = EaseOutCubic(Math.Clamp(_crushReopenTimer / 0.38f, 0f, 1f));
                 if (_hasOrigWinRect && _origWinRect.Width >= 200)
                 {
                     int w = (int)MathF.Round(Lerp(_crushMinObservedW, _origWinRect.Width, k));
                     int left = (int)MathF.Round(Lerp(_crushAnchorRight - _crushMinObservedW, _origWinRect.Left, k));
                     int top = (int)MathF.Round(Lerp(_crushBaseWinRect.Top, _origWinRect.Top, k));
-                    if (k >= 1f || Math.Abs(w - _crushLastAppliedW) >= 12)
+                    if (k >= 1f || Math.Abs(w - _crushLastAppliedW) >= 4)
                     {
                         _crushLastAppliedW = w;
                         Win32.SetWindowPos(tmlHwnd, IntPtr.Zero, left, top, w, _origWinRect.Height,
                             Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
                     }
                 }
-                if (_crushSubTimer >= 0.40f)
+                if (_crushReopenTimer >= 0.40f)
                 {
                     if (!_crushWindowRestored)
                     {
@@ -1236,7 +1083,87 @@ public sealed class WofOverlayController : IDisposable
                     Phase = WofPhase.PostSweepGuideRevenge;
                     _phaseTime = 0;
                     _postSweepElapsed = 0;
-                    Console.WriteLine("[WOF Act 6/6] 血肉墙已离开屏幕并平滑恢复窗口！主角 1 秒后复活撞见向导复仇！");
+                    Console.WriteLine("[WOF Act 6/6] 血肉墙已离开屏幕并恢复窗口！主角 1 秒后复活撞见向导复仇！");
+                }
+            }
+            else
+            {
+                // Steady, uniform, relentless Wall of Flesh march to the right! (ZERO pauses, ZERO origWinRect shake-fight!)
+                float marchSpeed = _crushHitMinWidth ? 460f : 235f;
+                _wofFrontX += marchSpeed * dt;
+
+                int wofFrontScreenX = ovX + (int)MathF.Round(_wofFrontX);
+
+                if (!_crushHitMinWidth && wofFrontScreenX >= _crushBaseWinRect.Left)
+                {
+                    if (!_crushTouchedWindow)
+                    {
+                        _crushTouchedWindow = true;
+                        _crushStage = 1;
+                        spawnBurst(_crushBaseWinRect.Left - ovX + 4f, _crushBaseWinRect.Top - ovY + _crushBaseWinRect.Height * 0.5f, 22, "glass");
+                    }
+
+                    int desiredW = Math.Max(100, _crushAnchorRight - wofFrontScreenX);
+                    if (desiredW != _crushLastAppliedW)
+                    {
+                        _crushLastAppliedW = desiredW;
+                        int newLeft = _crushAnchorRight - desiredW;
+                        Win32.SetWindowPos(tmlHwnd, IntPtr.Zero, newLeft, _crushBaseWinRect.Top, desiredW, _crushBaseWinRect.Height,
+                            Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+                    }
+
+                    Win32.GetWindowRect(tmlHwnd, out RECT actualR);
+                    if (actualR.Width < _crushMinObservedW)
+                        _crushMinObservedW = actualR.Width;
+
+                    float widthRatio = actualR.Width / (float)Math.Max(200, _crushBaseWinRect.Width);
+                    if (!_crushHit1 && widthRatio <= 0.68f)
+                    {
+                        _crushHit1 = true;
+                        _crushStage = 1;
+                        queueCmd("WOF_CRUSH_HIT_1", 0, 0f, 0f, 65);
+                        spawnBurst(actualR.Left - ovX + 4f, actualR.Top - ovY + actualR.Height * 0.5f, 24, "glass");
+                        spawnBurst(actualR.Left - ovX + 8f, actualR.Top - ovY + actualR.Height * 0.5f, 14, "blood");
+                        _overlayShakeTime = 0.18f;
+                        _overlayShakeAmp = 9f;
+                    }
+
+                    if (!_crushHit2 && widthRatio <= 0.42f)
+                    {
+                        _crushHit2 = true;
+                        _crushStage = 2;
+                        queueCmd("WOF_CRUSH_HIT_2", 0, 0f, 0f, 120);
+                        spawnBurst(actualR.Left - ovX + 4f, actualR.Top - ovY + actualR.Height * 0.5f, 30, "blood");
+                        spawnBurst(actualR.Left - ovX + 4f, actualR.Top - ovY + actualR.Height * 0.5f, 16, "glass");
+                        _overlayShakeTime = 0.22f;
+                        _overlayShakeAmp = 12f;
+                    }
+
+                    // Once Windows clamps at its real minimum width -> kill player & STOP resizing while WoF glides smoothly past!
+                    bool osClampedMinWidth = (desiredW <= actualR.Width - 16) || actualR.Width <= 200;
+                    if (osClampedMinWidth)
+                    {
+                        _crushHitMinWidth = true;
+                        _crushStage = 3;
+                        if (!_crushKilled)
+                        {
+                            _crushKilled = true;
+                            queueCmd("WOF_CRUSH_KILL", 0, 0f, 0f, 9999);
+                            spawnBurst(actualR.Left - ovX + actualR.Width * 0.5f, actualR.Top - ovY + actualR.Height * 0.5f, 80, "blood");
+                            spawnBurst(actualR.Left - ovX + actualR.Width * 0.5f, actualR.Top - ovY + actualR.Height * 0.5f, 30, "glass");
+                            _overlayShakeTime = 0.34f;
+                            _overlayShakeAmp = 18f;
+                            Console.WriteLine($"[WOF] 已均匀挤至系统真实最小宽度 ({actualR.Width}px) -> 挤死主角，血肉墙直接匀速碾过离场！");
+                        }
+                    }
+                }
+
+                // Once Wall of Flesh completely leaves the right edge of the monitor -> smoothly reopen window!
+                if (_wofFrontX > ovW + 420f)
+                {
+                    _crushReopening = true;
+                    _crushReopenTimer = 0f;
+                    _crushLastAppliedW = -1;
                 }
             }
         }
