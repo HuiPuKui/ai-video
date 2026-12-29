@@ -313,9 +313,10 @@ public sealed class RealFirewallWindowController : IDisposable
         _curY = workR.Top + Math.Max(40, (workR.Height - _winH) / 2);
 
         if (!HasValidWindow) return;
-        Win32.ShowWindow(_hwnd, Win32.SW_RESTORE);
+        // Hide cleanly while parked so the real Firewall window NEVER flashes or pops up prematurely before Beat 3!
+        Win32.ShowWindow(_hwnd, Win32.SW_HIDE);
         Win32.SetWindowPos(_hwnd, IntPtr.Zero, (int)_curX, (int)_curY, _winW, _winH,
-            Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW);
+            Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
     }
 
     public void BeginDeploy(RECT mon, RECT workR)
@@ -327,6 +328,8 @@ public sealed class RealFirewallWindowController : IDisposable
         _curX = mon.Left - _winW - 20;
         _curY = workR.Top + Math.Max(40, (workR.Height - _winH) / 2);
         _activeOnScreen = true;
+        if (HasValidWindow)
+            Win32.ShowWindow(_hwnd, Win32.SW_SHOWNOACTIVATE);
         UpdateFallbackCounter();
     }
 

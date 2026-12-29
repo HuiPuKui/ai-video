@@ -46,6 +46,8 @@ public sealed class WofOverlayController : IDisposable
     private bool _playerTexLoaded;
     private bool _gunTexLoaded;
     private bool _minisharkLoaded;
+    private bool _chainTexLoaded;
+    private bool _loadedFromRepoFallback;
 
     public WofPhase Phase { get; private set; } = WofPhase.Idle;
     private double _phaseTime;
@@ -171,7 +173,7 @@ public sealed class WofOverlayController : IDisposable
         if (now - _lastTexCheck < 0.45) return;
         _lastTexCheck = now;
 
-        if (!TexturesLoaded)
+        if (!TexturesLoaded || _loadedFromRepoFallback)
         {
             string pWall = Path.Combine(_sharedAssetDir, "wof_wall.png");
             string pMouth = Path.Combine(_sharedAssetDir, "wof_mouth.png");
@@ -180,13 +182,18 @@ public sealed class WofOverlayController : IDisposable
             string pChain = Path.Combine(_sharedAssetDir, "wof_chain.png");
             string pMeta = Path.Combine(_sharedAssetDir, "wof_meta.txt");
 
-            if (File.Exists(pWall) && File.Exists(pMouth) && File.Exists(pEye) && File.Exists(pHungry) && File.Exists(pChain))
+            if (File.Exists(pWall) && File.Exists(pMouth) && File.Exists(pEye) && File.Exists(pHungry))
             {
+                UnloadCoreWofTextures();
                 _texWall = LoadPointTex(pWall);
                 _texMouth = LoadPointTex(pMouth);
                 _texEye = LoadPointTex(pEye);
                 _texHungry = LoadPointTex(pHungry);
-                _texChain = LoadPointTex(pChain);
+                if (File.Exists(pChain))
+                {
+                    _texChain = LoadPointTex(pChain);
+                    _chainTexLoaded = _texChain.Id != 0;
+                }
 
                 if (File.Exists(pMeta))
                 {
@@ -204,9 +211,38 @@ public sealed class WofOverlayController : IDisposable
                     }
                 }
 
-                TexturesLoaded = _texWall.Id != 0 && _texMouth.Id != 0 && _texEye.Id != 0 && _texHungry.Id != 0 && _texChain.Id != 0;
+                TexturesLoaded = _texWall.Id != 0 && _texMouth.Id != 0 && _texEye.Id != 0 && _texHungry.Id != 0;
+                _loadedFromRepoFallback = false;
                 if (TexturesLoaded)
-                    Console.WriteLine($"[OK] Loaded authentic vanilla Wall of Flesh PNGs! (Wall={_texWall.Width}x{_texWall.Height}, Mouth={_texMouth.Width}x{_texMouth.Height})");
+                    Console.WriteLine($"[OK] Loaded exported vanilla Wall of Flesh PNGs from tModLoader! (Wall={_texWall.Width}x{_texWall.Height}, Mouth={_texMouth.Width}x{_texMouth.Height})");
+            }
+            else if (!TexturesLoaded)
+            {
+                // Fallback: load 100% authentic vanilla PNGs directly from repo sprite pack so Overlay NEVER shows a blank screen!
+                string? repoSpritesRoot = FindRepoSpritePackDir();
+                if (!string.IsNullOrEmpty(repoSpritesRoot))
+                {
+                    string fbWall = Path.Combine(repoSpritesRoot, "01_Boss", "Boss额外配件", "血肉墙_额外配件_肉墙本体", "完整精灵图.png");
+                    string fbMouth = Path.Combine(repoSpritesRoot, "01_Boss", "血肉墙_嘴部_NPC113", "完整精灵图.png");
+                    string fbEye = Path.Combine(repoSpritesRoot, "01_Boss", "血肉墙_眼睛_NPC114", "完整精灵图.png");
+                    string fbHungry = Path.Combine(repoSpritesRoot, "01_Boss", "饿鬼_NPC115", "完整精灵图.png");
+
+                    if (File.Exists(fbWall) && File.Exists(fbMouth) && File.Exists(fbEye) && File.Exists(fbHungry))
+                    {
+                        _texWall = LoadPointTex(fbWall);
+                        _texMouth = LoadPointTex(fbMouth);
+                        _texEye = LoadPointTex(fbEye);
+                        _texHungry = LoadPointTex(fbHungry);
+                        _wallFrames = 3;
+                        _mouthFrames = 2;
+                        _eyeFrames = 2;
+                        _hungryFrames = 3;
+                        TexturesLoaded = _texWall.Id != 0 && _texMouth.Id != 0 && _texEye.Id != 0 && _texHungry.Id != 0;
+                        _loadedFromRepoFallback = TexturesLoaded;
+                        if (TexturesLoaded)
+                            Console.WriteLine("[OK] Loaded vanilla Wall of Flesh PNGs from local sprite pack fallback (等待 tModLoader Build+Reload 同步最新 Mod).");
+                    }
+                }
             }
         }
 
@@ -246,6 +282,35 @@ public sealed class WofOverlayController : IDisposable
         }
     }
 
+    private static string? FindRepoSpritePackDir()
+    {
+        try
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            for (int depth = 0; depth < 8 && dir != null; depth++)
+            {
+                string cand = Path.Combine(dir.FullName, "泰拉瑞亚贴图序列帧");
+                if (Directory.Exists(cand)) return cand;
+                dir = dir.Parent;
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private void UnloadCoreWofTextures()
+    {
+        if (TexturesLoaded)
+        {
+            Raylib.UnloadTexture(_texWall);
+            Raylib.UnloadTexture(_texMouth);
+            Raylib.UnloadTexture(_texEye);
+            Raylib.UnloadTexture(_texHungry);
+            if (_chainTexLoaded) { Raylib.UnloadTexture(_texChain); _chainTexLoaded = false; }
+            TexturesLoaded = false;
+        }
+    }
+
     private static Texture2D LoadPointTex(string path)
     {
         var tex = Raylib.LoadTexture(path);
@@ -279,10 +344,7 @@ public sealed class WofOverlayController : IDisposable
         for (int i = 0; i < 6; i++)
             _hungryPos[i] = new Vector2(-180f, mon.Height * _hungryYFrac[i]);
 
-        // Pre-warm the real Win11 Firewall window in the background if not already prepared!
-        if (!_firewall.HasValidWindow && !_firewall.IsLaunching)
-            _firewall.PrepareAsync(tmlHwnd, mon, workR);
-
+        // Note: Do NOT launch the Firewall window during Beat 1! Only prepare on [Num 8] or deploy on Beat 3 ([Num 3]).
         queueCmd("WOF_SPAWN_BREAKOUT", 0, 0f, 0f, 0);
         Console.WriteLine("[WOF Act 1/6] 血肉墙从屏幕最左侧破壁而出！请在游戏窗口内朝左开枪测试子弹撞窗框弹回！");
     }
@@ -1254,7 +1316,15 @@ public sealed class WofOverlayController : IDisposable
     {
         Vector2 delta = b - a;
         float dist = delta.Length();
-        if (dist < 4f || chainTex.Id == 0) return;
+        if (dist < 4f) return;
+
+        if (chainTex.Id == 0)
+        {
+            // Clean fleshy pixel-rope fallback before tML exports Chain12
+            Raylib.DrawLineEx(a, b, 10f * scale * 0.5f, new Color((byte)115, (byte)22, (byte)45, (byte)255));
+            Raylib.DrawLineEx(a, b, 5.5f * scale * 0.5f, new Color(tint.R, (byte)Math.Min(255, (int)tint.G), (byte)Math.Min(255, (int)tint.B), (byte)255));
+            return;
+        }
 
         Vector2 dir = delta / dist;
         float step = MathF.Max(10f, chainTex.Height * scale * 0.78f);
@@ -1306,15 +1376,7 @@ public sealed class WofOverlayController : IDisposable
     public void Dispose()
     {
         _firewall.Dispose();
-        if (TexturesLoaded)
-        {
-            Raylib.UnloadTexture(_texWall);
-            Raylib.UnloadTexture(_texMouth);
-            Raylib.UnloadTexture(_texEye);
-            Raylib.UnloadTexture(_texHungry);
-            Raylib.UnloadTexture(_texChain);
-            TexturesLoaded = false;
-        }
+        UnloadCoreWofTextures();
         if (_minisharkLoaded) { Raylib.UnloadTexture(_texMinishark); _minisharkLoaded = false; }
         if (_gunTexLoaded) { Raylib.UnloadTexture(_texHeldGun); _gunTexLoaded = false; }
         if (_playerTexLoaded) { Raylib.UnloadTexture(_texPlayerWalk); _playerTexLoaded = false; }

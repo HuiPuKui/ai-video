@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using ReLogic.Content;
 using Terraria;
 using Terraria.Audio;
 using Terraria.DataStructures;
@@ -130,25 +131,19 @@ namespace TerrariaChaosLab.Systems
 
                 if (!WofAssetsExported)
                 {
+                    bool okWall = ExportAssetSafe(TextureAssets.Wof, "wof_wall.png");
+                    bool okChain = ExportAssetSafe(TextureAssets.Chain12, "wof_chain.png");
+
                     Main.instance.LoadNPC(NPCID.WallofFlesh);
                     Main.instance.LoadNPC(NPCID.WallofFleshEye);
                     Main.instance.LoadNPC(NPCID.TheHungry);
                     Main.instance.LoadNPC(NPCID.TheHungryII);
                     Main.instance.LoadItem(ItemID.Minishark);
 
-                    TextureAssets.Wof.Wait();
-                    TextureAssets.Chain12.Wait();
-                    TextureAssets.Npc[NPCID.WallofFlesh].Wait();
-                    TextureAssets.Npc[NPCID.WallofFleshEye].Wait();
-                    TextureAssets.Npc[NPCID.TheHungry].Wait();
-                    TextureAssets.Item[ItemID.Minishark].Wait();
-
-                    SaveTexture(TextureAssets.Wof.Value, Path.Combine(TerrariaChaosLab.SharedAssetDir, "wof_wall.png"));
-                    SaveTexture(TextureAssets.Npc[NPCID.WallofFlesh].Value, Path.Combine(TerrariaChaosLab.SharedAssetDir, "wof_mouth.png"));
-                    SaveTexture(TextureAssets.Npc[NPCID.WallofFleshEye].Value, Path.Combine(TerrariaChaosLab.SharedAssetDir, "wof_eye.png"));
-                    SaveTexture(TextureAssets.Npc[NPCID.TheHungry].Value, Path.Combine(TerrariaChaosLab.SharedAssetDir, "wof_hungry.png"));
-                    SaveTexture(TextureAssets.Chain12.Value, Path.Combine(TerrariaChaosLab.SharedAssetDir, "wof_chain.png"));
-                    SaveTexture(TextureAssets.Item[ItemID.Minishark].Value, Path.Combine(TerrariaChaosLab.SharedAssetDir, "wof_minishark.png"));
+                    bool okMouth = ExportAssetSafe(TextureAssets.Npc[NPCID.WallofFlesh], "wof_mouth.png");
+                    bool okEye = ExportAssetSafe(TextureAssets.Npc[NPCID.WallofFleshEye], "wof_eye.png");
+                    bool okHungry = ExportAssetSafe(TextureAssets.Npc[NPCID.TheHungry], "wof_hungry.png");
+                    ExportAssetSafe(TextureAssets.Item[ItemID.Minishark], "wof_minishark.png");
 
                     File.WriteAllText(
                         Path.Combine(TerrariaChaosLab.SharedAssetDir, "wof_meta.txt"),
@@ -158,7 +153,11 @@ namespace TerrariaChaosLab.Systems
                         $"hungryFrames={Math.Max(1, Main.npcFrameCount[NPCID.TheHungry])}\n"
                     );
 
-                    WofAssetsExported = true;
+                    WofAssetsExported = okWall && okMouth && okEye && okHungry;
+                    File.WriteAllText(
+                        Path.Combine(TerrariaChaosLab.SharedAssetDir, "wof_export_status.txt"),
+                        $"time={DateTime.Now:O}\nok={WofAssetsExported}\nwall={okWall} mouth={okMouth} eye={okEye} hungry={okHungry} chain={okChain}\n"
+                    );
                 }
 
                 // Also export the player's currently held gun sprite whenever it changes
@@ -167,21 +166,42 @@ namespace TerrariaChaosLab.Systems
                 {
                     int itemType = p.HeldItem.type;
                     Main.instance.LoadItem(itemType);
-                    if (TextureAssets.Item[itemType] != null)
+                    if (ExportAssetSafe(TextureAssets.Item[itemType], "wof_held_gun.png"))
                     {
-                        TextureAssets.Item[itemType].Wait();
-                        if (TextureAssets.Item[itemType].Value != null)
-                        {
-                            SaveTexture(TextureAssets.Item[itemType].Value, Path.Combine(TerrariaChaosLab.SharedAssetDir, "wof_held_gun.png"));
-                            _lastExportedGunType = itemType;
-                            GunSpriteExported = true;
-                            ExportedGunName = p.HeldItem.Name ?? "";
-                        }
+                        _lastExportedGunType = itemType;
+                        GunSpriteExported = true;
+                        ExportedGunName = p.HeldItem.Name ?? "";
                     }
                 }
             }
+            catch (Exception ex)
+            {
+                try
+                {
+                    File.WriteAllText(
+                        Path.Combine(TerrariaChaosLab.SharedAssetDir, "wof_export_status.txt"),
+                        $"time={DateTime.Now:O}\nerror={ex}\n"
+                    );
+                }
+                catch { }
+            }
+        }
+
+        private static bool ExportAssetSafe(Asset<Texture2D> asset, string fileName)
+        {
+            if (asset == null) return false;
+            try
+            {
+                if (!asset.IsLoaded && !string.IsNullOrEmpty(asset.Name))
+                    Main.Assets.Request<Texture2D>(asset.Name, AssetRequestMode.ImmediateLoad);
+                asset.Wait();
+                if (asset.Value == null) return false;
+                SaveTexture(asset.Value, Path.Combine(TerrariaChaosLab.SharedAssetDir, fileName));
+                return true;
+            }
             catch
             {
+                return false;
             }
         }
 

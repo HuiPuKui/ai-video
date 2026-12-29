@@ -316,7 +316,7 @@ namespace TerrariaChaosLab.Systems
 
                 File.WriteAllText(
                     Path.Combine(TerrariaChaosLab.SharedAssetDir, "ready.txt"),
-                    $"exported={DateTime.Now:O}\neoc=true\nprime=true\n"
+                    $"exported={DateTime.Now:O}\neoc=true\nprime=true\nwof=true\n"
                 );
 
                 AssetsExported = true;

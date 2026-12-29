@@ -696,6 +696,10 @@ internal static class Program
                 else if (wofMode)
                 {
                     RECT workR = Win32.GetWorkAreaForWindow(tmlHwnd);
+                    if ((pDirector || pNum0 || trigBreakout || trigFileThrow || trigTrash || trigRip || trigDebug || trigCrush) && latestTml != null && !latestTml.WofAssetsExported)
+                    {
+                        Console.WriteLine("[WARN] 检测到 tModLoader 里的 TerrariaChaosLab 还是旧版（未导出血肉墙贴图）！请双击 sync_mod_to_tmodloader.bat 并在游戏里点 Build + Reload！");
+                    }
                     if (trigPrep)
                     {
                         wofCtrl.PrepareFirewallAndAssets(tmlHwnd, mon, workR, (cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg));
@@ -2968,6 +2972,11 @@ internal static class Program
                 if (wofMode && wofCtrl.WofBreakoutMode)
                 {
                     wofCtrl.Render(winR, ovX, ovY, ovW, ovH);
+                }
+                if (wofMode && hasFreshTml && !latestTml!.WofAssetsExported)
+                {
+                    Raylib.DrawRectangle(16, 16, 760, 42, new Color(180, 35, 35, 220));
+                    Raylib.DrawText("OLD MOD DETECTED: Run sync_mod_to_tmodloader.bat -> Build+Reload in tML!", 28, 26, 20, Color.White);
                 }
 
                 // Shattered tumbling Skeletron debris pieces bouncing across taskbar!
