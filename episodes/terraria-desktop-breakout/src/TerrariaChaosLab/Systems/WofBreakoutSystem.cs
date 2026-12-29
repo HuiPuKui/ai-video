@@ -350,6 +350,16 @@ namespace TerrariaChaosLab.Systems
                 player.velocity = Vector2.Zero;
                 player.fallStart = (int)(player.position.Y / 16f);
             }
+            else if (WofBreakoutMode && WofLeftBounceActive && !player.dead && player.velocity.Y < -1.5f)
+            {
+                // Natural jump-out: jumping upward to the top glass edge of the game window automatically hops the player onto the real Win11 title bar!
+                Vector2 vp = BreakoutBridgeSystem.WorldToViewport(player.Top);
+                if (vp.Y <= 44f)
+                {
+                    _requestPlayerSnapshot = true;
+                    BreakoutBridgeSystem.PushBorderEvent("wof_player_climb_out", player.Center, 1f);
+                }
+            }
 
             // Clear vanilla Horrified / The Tongue while Overlay owns WoF choreography so vanilla never auto-kills prematurely
             if (WofBreakoutMode && !player.dead)

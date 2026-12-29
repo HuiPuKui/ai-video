@@ -55,8 +55,8 @@ public sealed class WofOverlayController : IDisposable
 
     // Wall of Flesh horizontal front edge in overlay coordinates (0 = left edge of monitor)
     private float _wofFrontX = -260f;
-    private float _wofTargetX = 300f;
-    private float _wofScale = 2.15f;
+    private float _wofTargetX = 250f;
+    private float _wofScale = 1.45f;
     private bool _eyesLookBackward;
     private float _eyeRageGlow;
 
@@ -252,6 +252,19 @@ public sealed class WofOverlayController : IDisposable
             _texMinishark = LoadPointTex(pMini);
             _minisharkLoaded = _texMinishark.Id != 0;
         }
+        if (!_minisharkLoaded)
+        {
+            string? repoRoot = FindRepoSpritePackDir();
+            if (!string.IsNullOrEmpty(repoRoot))
+            {
+                string fbMini = Path.Combine(repoRoot, "05_武器与物品", "06_盔甲饰品与时装", "迷你鲨_Item0098.png");
+                if (File.Exists(fbMini))
+                {
+                    _texMinishark = LoadPointTex(fbMini);
+                    _minisharkLoaded = _texMinishark.Id != 0;
+                }
+            }
+        }
 
         string pGun = Path.Combine(_sharedAssetDir, "wof_held_gun.png");
         if (File.Exists(pGun))
@@ -329,8 +342,8 @@ public sealed class WofOverlayController : IDisposable
 
         Phase = WofPhase.EmergingAndBounce;
         _phaseTime = 0;
-        _wofFrontX = -240f;
-        _wofTargetX = Math.Clamp(mon.Width * 0.19f, 260f, 390f);
+        _wofFrontX = -220f;
+        _wofTargetX = Math.Clamp(mon.Width * 0.145f, 210f, 300f);
         _eyesLookBackward = false;
         _eyeRageGlow = 0f;
         _rooftopPlayerVisible = false;
@@ -550,6 +563,14 @@ public sealed class WofOverlayController : IDisposable
             spawnBurst(winR.Left - mon.Left + 10f, overlayPos.Y, 10, "purple");
             shakeTime = MathF.Max(shakeTime, 0.08f);
             shakeAmp = MathF.Max(shakeAmp, 4f);
+        }
+        else if (ev.Kind == "wof_player_climb_out")
+        {
+            if (Phase == WofPhase.EmergingAndBounce)
+            {
+                StartPlayerRooftop(winR, queueCmd, spawnBurst);
+                _rooftopRelX = Math.Clamp(overlayPos.X - (winR.Left - mon.Left), 48f, Math.Max(90f, winR.Width - 48f));
+            }
         }
     }
 
@@ -1038,8 +1059,8 @@ public sealed class WofOverlayController : IDisposable
                 continue;
             }
 
-            // 2. Check hit against Wall of Flesh (front when shooting left, back when behind WoF!)
-            float wofBackX = _wofFrontX - 185f;
+            // 2. Check hit against Wall of Flesh (single vertical column: front when shooting left, back when behind WoF!)
+            float wofBackX = _wofFrontX - 230f;
             bool hitWall = !b.Bounced && b.Pos.X >= wofBackX && b.Pos.X <= _wofFrontX + 24f && b.Pos.Y >= 0 && b.Pos.Y <= ovH;
             if (hitWall)
             {
@@ -1247,24 +1268,9 @@ public sealed class WofOverlayController : IDisposable
         float tileW = _texWall.Width * _wofScale;
         float tileH = wfh * _wofScale;
 
-        // Solid dark crimson meat backing extending left to screen edge so the wall feels truly bottomless!
-        float solidRight = _wofFrontX - tileW * 0.42f;
-        if (solidRight > 0f)
-        {
-            Raylib.DrawRectangle(0, 0, (int)MathF.Ceiling(solidRight), ovH, new Color(92, 16, 28, 248));
-            // Vertical layered tiled flesh texture across the backing so it stays richly textured even at screen center
-            for (float x = solidRight - tileW; x > -tileW; x -= tileW * 0.82f)
-            {
-                for (float y = 0; y < ovH + tileH; y += tileH)
-                {
-                    var srcBack = new Rectangle(0, wFrame * wfh, -_texWall.Width, wfh);
-                    Raylib.DrawTexturePro(_texWall, srcBack, new Rectangle(x, y, tileW, tileH), Vector2.Zero, 0f, new Color(175, 95, 105, 255));
-                }
-            }
-        }
-
-        // Front animated vanilla Wall of Flesh wall tiles (flipped horizontally to face RIGHT)
-        float frontTileLeft = _wofFrontX - tileW * 0.72f;
+        // 100% authentic vanilla Terraria Wall of Flesh: ONE SINGLE vertical column from monitor top (0) to bottom (ovH)!
+        // Flipping horizontally puts the smooth fleshy front edge on the RIGHT and the trailing red tentacles cleanly fading into transparent desktop on the LEFT.
+        float frontTileLeft = _wofFrontX - tileW * 0.80f;
         for (float y = 0; y < ovH + tileH; y += tileH)
         {
             var src = new Rectangle(0, wFrame * wfh, -_texWall.Width, wfh);

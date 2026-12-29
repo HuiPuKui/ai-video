@@ -248,7 +248,7 @@ namespace TerrariaChaosLab.Systems
                 {
                     int ty = Math.Clamp(baseTy + dy, 10, Main.maxTilesY - 10);
                     Tile t = Framing.GetTileSafely(tx, ty);
-                    if (t.LiquidType == LiquidID.Lava && t.LiquidAmount >= 64)
+                    if (t.LiquidType == 1 /* LiquidID.Lava */ && t.LiquidAmount >= 64)
                     {
                         int dist = Math.Abs(dx);
                         if (dist < bestDist)
@@ -329,10 +329,9 @@ namespace TerrariaChaosLab.Systems
 
             bool shiftDown = Main.keyState.PressingShift();
 
-            // Instant director retake hotkey: [H] or [Shift + G]
+            // Always accept direct physical [G] key press OR configured ModKeybind (cooldown prevents double-fire!)
             bool keybindGJustPressed = KeyGuideGrabThrow != null && KeyGuideGrabThrow.JustPressed;
-            bool fallbackGJustPressed = rawGJustPressed && (KeyGuideGrabThrow == null || KeyGuideGrabThrow.GetAssignedKeys().Count == 0);
-            bool anyGJustPressed = keybindGJustPressed || fallbackGJustPressed;
+            bool anyGJustPressed = rawGJustPressed || keybindGJustPressed;
 
             if ((KeyGuideReset != null && KeyGuideReset.JustPressed)
                 || (shiftDown && anyGJustPressed))
