@@ -102,6 +102,8 @@ namespace TerrariaChaosLab.Systems
         private static int _grabCooldownTicks;
         private static bool _prevMouseLeft;
         private static bool _prevRawGDown;
+        private static bool _prevRawHDown;
+        private static bool _prevRawJDown;
         private static int _yellIndex;
 
         private static readonly string[] HoldPanicLines =
@@ -198,6 +200,8 @@ namespace TerrariaChaosLab.Systems
             _grabCooldownTicks = 0;
             _prevMouseLeft = false;
             _prevRawGDown = false;
+            _prevRawHDown = false;
+            _prevRawJDown = false;
             _yellIndex = 0;
 
             RevengeState = GuideRevengeState.None;
@@ -236,10 +240,10 @@ namespace TerrariaChaosLab.Systems
             if (IsHoldingGuide)
                 ReleaseGuideGentle();
 
-            // Find or spawn real Guide 4.5 tiles in front of player!
+            // Find or spawn real Guide 4.5 tiles in front of player at exact floor height!
             int spawnDir = player.direction != 0 ? player.direction : 1;
             int gIdx = FindAnyGuide();
-            Vector2 desiredPos = player.Center + new Vector2(spawnDir * 72f, -6f);
+            Vector2 desiredPos = new Vector2(player.Center.X + spawnDir * 72f, player.Bottom.Y - 22f);
             if (gIdx == -1)
             {
                 var src = new EntitySource_Misc("GuideRevengeSpawn");
@@ -373,18 +377,26 @@ namespace TerrariaChaosLab.Systems
             bool mouseLeftJustPressed = Main.mouseLeft && !_prevMouseLeft;
             _prevMouseLeft = Main.mouseLeft;
 
-            bool rawGDown = !Main.drawingPlayerChat && !Main.editSign && !Main.editChest && !Main.blockInput
-                && Main.keyState.IsKeyDown(Keys.G);
+            bool canReadRawKeys = !Main.drawingPlayerChat && !Main.editSign && !Main.editChest && !Main.blockInput;
+            bool rawGDown = canReadRawKeys && Main.keyState.IsKeyDown(Keys.G);
             bool rawGJustPressed = rawGDown && !_prevRawGDown;
             _prevRawGDown = rawGDown;
 
+            bool rawHDown = canReadRawKeys && Main.keyState.IsKeyDown(Keys.H);
+            bool rawHJustPressed = rawHDown && !_prevRawHDown;
+            _prevRawHDown = rawHDown;
+
+            bool rawJDown = canReadRawKeys && Main.keyState.IsKeyDown(Keys.J);
+            bool rawJJustPressed = rawJDown && !_prevRawJDown;
+            _prevRawJDown = rawJDown;
+
             bool shiftDown = Main.keyState.PressingShift();
 
-            // Always accept direct physical [G] key press OR configured ModKeybind (cooldown prevents double-fire!)
+            // Always accept direct physical [G] / [H] / [J] key presses OR configured ModKeybinds!
             bool keybindGJustPressed = KeyGuideGrabThrow != null && KeyGuideGrabThrow.JustPressed;
             bool anyGJustPressed = rawGJustPressed || keybindGJustPressed;
 
-            if ((KeyGuideReset != null && KeyGuideReset.JustPressed)
+            if (rawHJustPressed || (KeyGuideReset != null && KeyGuideReset.JustPressed)
                 || (shiftDown && anyGJustPressed))
             {
                 QuickResetForRetake(player);
@@ -392,7 +404,7 @@ namespace TerrariaChaosLab.Systems
             }
 
             // Manual Guide Revenge hotkey: [J] -> immediately test/re-shoot Ending Beat!
-            if (KeyGuideRevenge != null && KeyGuideRevenge.JustPressed && !player.dead)
+            if ((rawJJustPressed || (KeyGuideRevenge != null && KeyGuideRevenge.JustPressed)) && !player.dead)
             {
                 TriggerGuideRevengeNow(player);
                 return;
