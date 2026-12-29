@@ -248,4 +248,9 @@ public class OverlayToTmlPacket
     public bool WofHorizontalCrushActive { get; set; }
     public int WofCrushStage { get; set; }
     public float WofFrontVx { get; set; }
+    public int WofRooftopFacing { get; set; } = -1;
+    public float WofRooftopMoveSpeed { get; set; }
+    public float WofRooftopVelY { get; set; }
+    public bool WofRooftopShooting { get; set; }
+    public float WofRooftopAimAngle { get; set; }
 }

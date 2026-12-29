@@ -1,6 +1,7 @@
 using System;
 using Microsoft.Xna.Framework;
 using Terraria;
+using Terraria.DataStructures;
 using Terraria.ID;
 using Terraria.ModLoader;
 
@@ -50,10 +51,46 @@ namespace TerrariaChaosLab.Systems
                 GuideSacrificeSystem.UpdatePlayerArm(Player);
         }
 
-        public override void ModifyDrawInfo(ref Terraria.DataStructures.PlayerDrawSet drawInfo)
+        public override void HideDrawLayers(PlayerDrawSet drawInfo)
+        {
+            // 100% hide the in-window character while they are walking/shooting on top of the real Win11 title bar!
+            // (Keep visible during our offscreen RenderTarget2D capture!)
+            if (drawInfo.drawPlayer.whoAmI == Main.myPlayer
+                && WofBreakoutSystem.WofRooftopActive
+                && !WofBreakoutSystem.IsCapturingLivePlayer)
+            {
+                foreach (var layer in PlayerDrawLayerLoader.Layers)
+                    layer.Hide();
+            }
+        }
+
+        public override void ModifyDrawInfo(ref PlayerDrawSet drawInfo)
         {
             if (Player.whoAmI == Main.myPlayer)
+            {
                 GuideSacrificeSystem.UpdatePlayerArm(Player);
+
+                if (WofBreakoutSystem.IsCapturingLivePlayer)
+                {
+                    // Use crisp full-bright colors when capturing the live player for the real Win11 desktop
+                    // so armor, vanity, hair, skin, clothes & accessories match daylight Terraria instead of dim Underworld shadow.
+                    drawInfo.colorArmorHead = Color.White;
+                    drawInfo.colorArmorBody = Color.White;
+                    drawInfo.colorArmorLegs = Color.White;
+                    drawInfo.colorEyeWhites = Color.White;
+                    drawInfo.colorEyes = Player.eyeColor;
+                    drawInfo.colorHead = Player.skinColor;
+                    drawInfo.colorBodySkin = Player.skinColor;
+                    drawInfo.colorLegs = Player.skinColor;
+                    drawInfo.colorShirt = Player.shirtColor;
+                    drawInfo.colorUnderShirt = Player.underShirtColor;
+                    drawInfo.colorPants = Player.pantsColor;
+                    drawInfo.colorShoes = Player.shoeColor;
+                    drawInfo.colorHair = Player.GetHairColor(useLighting: false);
+                    drawInfo.colorMount = Color.White;
+                    drawInfo.itemColor = Color.White;
+                }
+            }
         }
 
         public override bool CanBeHitByNPC(NPC npc, ref int cooldownSlot)

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.MemoryMappedFiles;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using ReLogic.Content;
@@ -16,18 +17,29 @@ namespace TerrariaChaosLab.Systems
     /// <summary>
     /// Episode 5 Wall of Flesh (血肉墙) Real-Desktop Breakout System:
     ///   - Exports 100% authentic vanilla Wall of Flesh PNGs (Wof tiled wall, Mouth, Eye, Hungry, Chain12, Minishark/HeldGun).
-    ///   - Captures a crisp 4-frame transparent GPU RenderTarget2D strip of the REAL local player (exact armor/hair/vanity, zero fake art)
-    ///     so jumping onto the real Win11 title bar preserves 100% authentic player appearance!
+    ///   - Streams a LIVE 60fps 160x160 transparent RenderTarget2D mirror of the REAL local player (exact armor, vanity, dyes,
+    ///     wings, shield, cape, boots, 14-frame walk cycle, jump pose, AND native Terraria held weapon aiming!) over zero-disk-I/O
+    ///     Windows shared memory (MemoryMappedFile) so the character on the Win11 title bar is 100% identical to in-game!
+    ///   - Completely hides the in-window player via BreakoutPlayer.HideDrawLayers while on the Win11 title bar (zero double player!).
     ///   - Suppresses in-window WoF body/eyes/Hungry drawing while DesktopOverlay renders the full-screen 1080p Wall of Flesh seamlessly.
-    ///   - Locks camera &amp; hides in-window player while the player walks &amp; shoots on top of the real Win11 title bar.
     ///   - Drives real horizontal crush damage, real death/tombstone, and arms automatic Guide Revenge on respawn!
     /// </summary>
     public class WofBreakoutSystem : ModSystem
     {
+        public const string LivePlayerMmfName = "TerrariaBreakout_LivePlayerFrame";
+        public const int LiveFrameW = 160;
+        public const int LiveFrameH = 160;
+        public const int LiveAnchorX = 80;   // Exact horizontal center of player hitbox in 160x160 frame
+        public const int LiveAnchorY = 128;  // Exact bottom of player's boot soles in 160x160 frame
+        public const int LiveMmfMagic = 0x54504C52; // "RLPT"
+        public const int LiveMmfHeaderBytes = 16;
+        public const int LiveMmfTotalBytes = LiveMmfHeaderBytes + LiveFrameW * LiveFrameH * 4;
+
         public static bool WofAssetsExported { get; private set; }
         public static bool PlayerSpriteExported { get; private set; }
         public static bool GunSpriteExported { get; private set; }
         public static string ExportedGunName { get; private set; } = "";
+        public static bool IsCapturingLivePlayer { get; private set; }
 
         // Synced from DesktopOverlay over UDP (cleared automatically if overlay heartbeat drops)
         public static bool WofBreakoutMode { get; private set; }
@@ -38,6 +50,13 @@ namespace TerrariaChaosLab.Systems
         public static int WofCrushStage { get; private set; }
         public static float WofFrontVx { get; private set; }
 
+        // Live rooftop pose inputs synced at 60Hz from DesktopOverlay
+        public static int WofRooftopFacing { get; private set; } = -1;
+        public static float WofRooftopMoveSpeed { get; private set; }
+        public static float WofRooftopVelY { get; private set; }
+        public static bool WofRooftopShooting { get; private set; }
+        public static float WofRooftopAimAngle { get; private set; } = MathHelper.Pi;
+
         public static bool GuideSacrificedFlag { get; set; }
 
         private static bool _cameraLockActive;
@@ -46,6 +65,21 @@ namespace TerrariaChaosLab.Systems
         private static int _lastExportedGunType = -1;
         private static bool _savedGodmodeForCrush;
         private static bool _didSaveCrushGodmode;
+
+        // Reusable GPU RenderTarget2D + zero-GC pixel buffer + Windows Shared Memory (MMF) for 60fps live player mirror
+        private static RenderTarget2D _livePlayerRt;
+        private static byte[] _livePixelBuf;
+        private static MemoryMappedFile _liveMmf;
+        private static MemoryMappedViewAccessor _liveMmfView;
+        private static int _liveFrameSeq;
+        private static int _idleCaptureCountdown;
+
+        // Persistent vanilla animation state for smooth 60fps rooftop walking, jumping, wing flapping & shooting
+        private static int _rooftopLegFrameY;
+        private static double _rooftopLegCounter;
+        private static int _rooftopUseAnimTick;
+        private static int _rooftopWingFrame;
+        private static int _rooftopWingCounter;
 
         public override void Load()
         {
@@ -57,6 +91,7 @@ namespace TerrariaChaosLab.Systems
         {
             if (!Main.dedServ)
                 On_Main.DoDraw -= Hook_DoDrawCapturePlayerSnapshot;
+            DisposeLiveCaptureResources();
             ClearOverlayControlFlags();
             GuideSacrificedFlag = false;
             _cameraLockActive = false;
@@ -74,6 +109,17 @@ namespace TerrariaChaosLab.Systems
             _lastExportedGunType = -1;
         }
 
+        private static void DisposeLiveCaptureResources()
+        {
+            try { _livePlayerRt?.Dispose(); } catch { }
+            _livePlayerRt = null;
+            _livePixelBuf = null;
+            try { _liveMmfView?.Dispose(); } catch { }
+            _liveMmfView = null;
+            try { _liveMmf?.Dispose(); } catch { }
+            _liveMmf = null;
+        }
+
         public static void ClearOverlayControlFlags()
         {
             WofBreakoutMode = false;
@@ -82,7 +128,13 @@ namespace TerrariaChaosLab.Systems
             WofLeftBounceActive = false;
             WofHorizontalCrushActive = false;
             WofCrushStage = 0;
+            WofRooftopFacing = -1;
+            WofRooftopMoveSpeed = 0f;
+            WofRooftopVelY = 0f;
+            WofRooftopShooting = false;
+            WofRooftopAimAngle = MathHelper.Pi;
             _cameraLockActive = false;
+            IsCapturingLivePlayer = false;
         }
 
         public static void SyncOverlayControl(OverlayToTmlPacket pkt)
@@ -99,6 +151,11 @@ namespace TerrariaChaosLab.Systems
             WofHorizontalCrushActive = pkt.WofHorizontalCrushActive;
             WofCrushStage = pkt.WofCrushStage;
             WofFrontVx = pkt.WofFrontVx;
+            WofRooftopFacing = pkt.WofRooftopFacing >= 0 ? 1 : -1;
+            WofRooftopMoveSpeed = pkt.WofRooftopMoveSpeed;
+            WofRooftopVelY = pkt.WofRooftopVelY;
+            WofRooftopShooting = pkt.WofRooftopShooting;
+            WofRooftopAimAngle = pkt.WofRooftopAimAngle;
 
             if ((WofRooftopActive && !prevRooftop) || (WofHorizontalCrushActive && !prevCrush))
             {
@@ -213,115 +270,329 @@ namespace TerrariaChaosLab.Systems
         }
 
         /// <summary>
-        /// Captures a 4-frame transparent PNG strip (64x72 x 4) of the REAL local player's exact equipped armor/hair/vanity
-        /// on the GPU right before Main.DoDraw begins, so SpriteBatch &amp; backbuffer state are 100% clean!
+        /// Streams a LIVE 60fps 160x160 transparent RenderTarget2D mirror of the REAL local player (exact armor, vanity, dyes,
+        /// wings, cape, shield, boots, 14-frame vanilla walk cycle, jump pose, AND native Terraria held weapon aiming!)
+        /// into zero-disk-I/O Windows shared memory (MemoryMappedFile) right before Main.DoDraw begins!
         /// </summary>
         private void Hook_DoDrawCapturePlayerSnapshot(On_Main.orig_DoDraw orig, Main self, GameTime gameTime)
         {
-            if (_requestPlayerSnapshot && !Main.gameMenu && !Main.dedServ)
+            if (!Main.gameMenu && !Main.dedServ)
             {
                 Player p = Main.LocalPlayer;
                 if (p != null && p.active && !p.dead && Main.graphics?.GraphicsDevice != null)
                 {
-                    _requestPlayerSnapshot = false;
-                    CaptureRealPlayerWalkStrip(p);
+                    bool captureNow = false;
+                    bool savePngFallback = false;
+
+                    if (WofRooftopActive)
+                    {
+                        captureNow = true;
+                        if (_requestPlayerSnapshot)
+                        {
+                            _requestPlayerSnapshot = false;
+                            savePngFallback = true;
+                        }
+                    }
+                    else if (_requestPlayerSnapshot)
+                    {
+                        _requestPlayerSnapshot = false;
+                        captureNow = true;
+                        savePngFallback = true;
+                    }
+                    else if (WofBreakoutMode)
+                    {
+                        _idleCaptureCountdown--;
+                        if (_idleCaptureCountdown <= 0)
+                        {
+                            _idleCaptureCountdown = 12;
+                            captureNow = true;
+                        }
+                    }
+
+                    if (captureNow)
+                    {
+                        CaptureLivePlayerFrame(p, savePngFallback);
+                    }
                 }
             }
 
             orig(self, gameTime);
         }
 
-        private static void CaptureRealPlayerWalkStrip(Player p)
+        private static bool EnsureLiveCaptureResources(GraphicsDevice gd)
         {
-            const int frameW = 64;
-            const int frameH = 72;
-            const int frameCount = 4;
-            int[] legFrameIndices = { 0, 7, 10, 14 }; // Vanilla Terraria idle + crisp 3-step run cycle!
+            try
+            {
+                if (_livePlayerRt == null || _livePlayerRt.IsDisposed || _livePlayerRt.IsContentLost)
+                {
+                    try { _livePlayerRt?.Dispose(); } catch { }
+                    _livePlayerRt = new RenderTarget2D(
+                        gd,
+                        LiveFrameW,
+                        LiveFrameH,
+                        false,
+                        SurfaceFormat.Color,
+                        DepthFormat.None,
+                        0,
+                        RenderTargetUsage.DiscardContents
+                    );
+                }
 
-            GraphicsDevice gd = Main.graphics.GraphicsDevice;
+                if (_livePixelBuf == null || _livePixelBuf.Length != LiveFrameW * LiveFrameH * 4)
+                    _livePixelBuf = new byte[LiveFrameW * LiveFrameH * 4];
+
+                if (_liveMmf == null)
+                {
+                    if (!OperatingSystem.IsWindows()) return false;
+                    _liveMmf = MemoryMappedFile.CreateOrOpen(LivePlayerMmfName, LiveMmfTotalBytes, MemoryMappedFileAccess.ReadWrite);
+                }
+
+                if (_liveMmfView == null)
+                    _liveMmfView = _liveMmf.CreateViewAccessor(0, LiveMmfTotalBytes, MemoryMappedFileAccess.ReadWrite);
+
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void CaptureLivePlayerFrame(Player p, bool savePngFallback)
+        {
+            GraphicsDevice gd = Main.graphics?.GraphicsDevice;
             if (gd == null || Main.spriteBatch == null || Main.PlayerRenderer == null)
                 return;
+            if (!EnsureLiveCaptureResources(gd))
+                return;
 
-            RenderTarget2D rt = null;
             Vector2 savedScreenPos = Main.screenPosition;
             int savedDir = p.direction;
             bool savedInvis = p.invis;
-            int savedItemAnim = p.itemAnimation;
-            float savedFullRot = p.fullRotation;
-            Rectangle savedLegFrame = p.legFrame;
-            Rectangle savedBodyFrame = p.bodyFrame;
-            Vector2 savedVel = p.velocity;
             float savedStealth = p.stealth;
+            float savedGfxOffY = p.gfxOffY;
+            float savedFullRot = p.fullRotation;
+            Vector2 savedVel = p.velocity;
+            bool savedControlJump = p.controlJump;
+            Rectangle savedLegFrame = p.legFrame;
+            double savedLegCounter = p.legFrameCounter;
+            Rectangle savedBodyFrame = p.bodyFrame;
+            double savedBodyCounter = p.bodyFrameCounter;
+            int savedItemAnim = p.itemAnimation;
+            int savedItemAnimMax = p.itemAnimationMax;
+            float savedItemRot = p.itemRotation;
+            Vector2 savedItemLoc = p.itemLocation;
+            Item savedLastVisItem = p.lastVisualizedSelectedItem;
+            int savedWingFrame = p.wingFrame;
+            int savedWingCounter = p.wingFrameCounter;
+            Player.CompositeArmData savedCompFront = p.compositeFrontArm;
+            Player.CompositeArmData savedCompBack = p.compositeBackArm;
+            bool savedInanimate = p.isDisplayDollOrInanimate;
 
+            bool spriteBatchBegun = false;
             try
             {
-                rt = new RenderTarget2D(gd, frameW * frameCount, frameH, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.DiscardContents);
-                gd.SetRenderTarget(rt);
-                gd.Clear(Color.Transparent);
+                int facing = WofRooftopActive ? (WofRooftopFacing >= 0 ? 1 : -1) : p.direction;
+                if (facing == 0) facing = -1;
 
-                p.direction = 1;
+                bool airborne = WofRooftopActive && MathF.Abs(WofRooftopVelY) > 0.15f;
+                bool moving = WofRooftopActive && !airborne && WofRooftopMoveSpeed > 0.15f;
+
+                p.direction = facing;
                 p.invis = false;
-                p.itemAnimation = 0;
-                p.fullRotation = 0f;
-                p.velocity = Vector2.Zero;
                 p.stealth = 1f;
+                p.gfxOffY = 0f;
+                p.fullRotation = 0f;
+                p.compositeFrontArm = default;
+                p.compositeBackArm = default;
+                p.velocity = new Vector2(moving ? facing * WofRooftopMoveSpeed : 0f, airborne ? WofRooftopVelY : 0f);
+                p.controlJump = airborne && WofRooftopVelY < 0f;
+                p.legFrame = new Rectangle(0, _rooftopLegFrameY, 40, 56);
+                p.legFrameCounter = _rooftopLegCounter;
                 p.bodyFrame = new Rectangle(0, 0, 40, 56);
+
+                if (airborne && p.wings > 0)
+                {
+                    _rooftopWingCounter++;
+                    if (_rooftopWingCounter >= 5)
+                    {
+                        _rooftopWingCounter = 0;
+                        _rooftopWingFrame = (_rooftopWingFrame + 1) % 4;
+                    }
+                    p.wingFrame = _rooftopWingFrame;
+                }
+                else
+                {
+                    _rooftopWingFrame = 0;
+                    _rooftopWingCounter = 0;
+                    p.wingFrame = 0;
+                }
+
+                Item held = p.HeldItem;
+                if (held != null && !held.IsAir)
+                    p.lastVisualizedSelectedItem = held;
+
+                if (WofRooftopActive && WofRooftopShooting && held != null && !held.IsAir)
+                {
+                    _rooftopUseAnimTick++;
+                    int animMax = Math.Max(6, held.useAnimation > 0 ? held.useAnimation : 12);
+                    p.itemAnimationMax = animMax;
+                    p.itemAnimation = animMax - (_rooftopUseAnimTick % animMax);
+                    if (p.itemAnimation <= 0) p.itemAnimation = animMax;
+
+                    float aimLocal = facing == 1
+                        ? MathHelper.WrapAngle(WofRooftopAimAngle)
+                        : MathHelper.WrapAngle(WofRooftopAimAngle - MathHelper.Pi);
+                    aimLocal = MathHelper.Clamp(aimLocal, -1.35f, 1.35f);
+                    p.itemRotation = aimLocal;
+
+                    Rectangle itemBox = Item.GetDrawHitbox(held.type, p);
+                    if (held.useStyle == ItemUseStyleID.Shoot)
+                    {
+                        if (Item.staff[held.type])
+                        {
+                            p.itemLocation = p.MountedCenter + (p.itemRotation.ToRotationVector2() * 6f * facing).Floor();
+                        }
+                        else
+                        {
+                            p.itemLocation.X = p.position.X + p.width * 0.5f - itemBox.Width * 0.5f - facing * 2f;
+                            p.itemLocation.Y = p.MountedCenter.Y - itemBox.Height * 0.5f;
+                        }
+                    }
+                    else
+                    {
+                        float swingFrac = 1f - (float)p.itemAnimation / animMax;
+                        p.itemRotation = (swingFrac * 2.5f - 1.6f) * facing;
+                        p.itemLocation.X = p.position.X + p.width * 0.5f + (itemBox.Width * 0.5f - 9f) * facing;
+                        p.itemLocation.Y = p.position.Y + 24f;
+                    }
+                }
+                else
+                {
+                    _rooftopUseAnimTick = 0;
+                    p.itemAnimation = 0;
+                    p.itemRotation = 0f;
+                }
+
+                // Compute 100% genuine vanilla Terraria legFrame + bodyFrame + accessories without emitting walk-dust in-world!
+                p.isDisplayDollOrInanimate = true;
+                p.PlayerFrame();
+                p.isDisplayDollOrInanimate = false;
+
+                if (WofRooftopActive)
+                {
+                    _rooftopLegFrameY = p.legFrame.Y;
+                    _rooftopLegCounter = p.legFrameCounter;
+                }
+                else
+                {
+                    _rooftopLegFrameY = 0;
+                    _rooftopLegCounter = 0.0;
+                }
+
+                // Anchor player horizontal center at LiveAnchorX (80) and boot soles flush at LiveAnchorY (128)!
+                float originX = LiveAnchorX - p.width * 0.5f;
+                float originY = LiveAnchorY - p.height;
+                Main.screenPosition = p.position - new Vector2(originX, originY);
+
+                IsCapturingLivePlayer = true;
+
+                gd.SetRenderTarget(_livePlayerRt);
+                gd.Clear(Color.Transparent);
 
                 Main.spriteBatch.Begin(
                     SpriteSortMode.Immediate,
                     BlendState.AlphaBlend,
                     SamplerState.PointClamp,
                     DepthStencilState.None,
-                    RasterizerState.CullNone
+                    RasterizerState.CullNone,
+                    null,
+                    Matrix.Identity
+                );
+                spriteBatchBegun = true;
+
+                Main.PlayerRenderer.DrawPlayer(
+                    Main.Camera,
+                    p,
+                    p.position,
+                    0f,
+                    p.fullRotationOrigin,
+                    0f,
+                    1f
                 );
 
-                for (int i = 0; i < frameCount; i++)
-                {
-                    p.legFrame = new Rectangle(0, legFrameIndices[i] * 56, 40, 56);
-                    float cellOriginX = i * frameW + (frameW - p.width) * 0.5f;
-                    float cellOriginY = frameH - p.height - 6f;
-                    Main.screenPosition = p.position - new Vector2(cellOriginX, cellOriginY);
-
-                    Main.PlayerRenderer.DrawPlayer(
-                        Main.Camera,
-                        p,
-                        p.position,
-                        0f,
-                        p.fullRotationOrigin,
-                        0f,
-                        1f
-                    );
-                }
-
                 Main.spriteBatch.End();
+                spriteBatchBegun = false;
                 gd.SetRenderTarget(null);
 
-                Directory.CreateDirectory(TerrariaChaosLab.SharedAssetDir);
-                string outPath = Path.Combine(TerrariaChaosLab.SharedAssetDir, "wof_player_walk.png");
-                using (var fs = File.Create(outPath))
+                // Read 160x160 RGBA pixels & un-premultiply semi-transparent edges for crisp straight-alpha Raylib blending
+                _livePlayerRt.GetData(_livePixelBuf);
+                for (int idx = 0; idx < _livePixelBuf.Length; idx += 4)
                 {
-                    rt.SaveAsPng(fs, rt.Width, rt.Height);
+                    byte a = _livePixelBuf[idx + 3];
+                    if (a > 0 && a < 255)
+                    {
+                        float inv = 255f / a;
+                        _livePixelBuf[idx + 0] = (byte)Math.Min(255, (int)(_livePixelBuf[idx + 0] * inv));
+                        _livePixelBuf[idx + 1] = (byte)Math.Min(255, (int)(_livePixelBuf[idx + 1] * inv));
+                        _livePixelBuf[idx + 2] = (byte)Math.Min(255, (int)(_livePixelBuf[idx + 2] * inv));
+                    }
+                }
+
+                // Publish to zero-disk-I/O Windows Shared Memory with lock-free seqlock (odd seq while writing, even when complete)
+                int writingSeq = ++_liveFrameSeq;
+                if ((writingSeq & 1) == 0) writingSeq = ++_liveFrameSeq;
+                _liveMmfView.Write(0, LiveMmfMagic);
+                _liveMmfView.Write(4, LiveFrameW);
+                _liveMmfView.Write(8, LiveFrameH);
+                _liveMmfView.Write(12, writingSeq);
+                _liveMmfView.WriteArray(LiveMmfHeaderBytes, _livePixelBuf, 0, _livePixelBuf.Length);
+                int doneSeq = ++_liveFrameSeq;
+                _liveMmfView.Write(12, doneSeq);
+
+                if (savePngFallback)
+                {
+                    Directory.CreateDirectory(TerrariaChaosLab.SharedAssetDir);
+                    string outPath = Path.Combine(TerrariaChaosLab.SharedAssetDir, "wof_player_live.png");
+                    using var fs = File.Create(outPath);
+                    _livePlayerRt.SaveAsPng(fs, LiveFrameW, LiveFrameH);
                 }
 
                 PlayerSpriteExported = true;
             }
             catch
             {
-                try { Main.spriteBatch.End(); } catch { }
+                if (spriteBatchBegun)
+                {
+                    try { Main.spriteBatch.End(); } catch { }
+                }
                 try { gd.SetRenderTarget(null); } catch { }
             }
             finally
             {
+                IsCapturingLivePlayer = false;
                 Main.screenPosition = savedScreenPos;
                 p.direction = savedDir;
                 p.invis = savedInvis;
-                p.itemAnimation = savedItemAnim;
-                p.fullRotation = savedFullRot;
-                p.legFrame = savedLegFrame;
-                p.bodyFrame = savedBodyFrame;
-                p.velocity = savedVel;
                 p.stealth = savedStealth;
-                rt?.Dispose();
+                p.gfxOffY = savedGfxOffY;
+                p.fullRotation = savedFullRot;
+                p.velocity = savedVel;
+                p.controlJump = savedControlJump;
+                p.legFrame = savedLegFrame;
+                p.legFrameCounter = savedLegCounter;
+                p.bodyFrame = savedBodyFrame;
+                p.bodyFrameCounter = savedBodyCounter;
+                p.itemAnimation = savedItemAnim;
+                p.itemAnimationMax = savedItemAnimMax;
+                p.itemRotation = savedItemRot;
+                p.itemLocation = savedItemLoc;
+                p.lastVisualizedSelectedItem = savedLastVisItem;
+                p.wingFrame = savedWingFrame;
+                p.wingFrameCounter = savedWingCounter;
+                p.compositeFrontArm = savedCompFront;
+                p.compositeBackArm = savedCompBack;
+                p.isDisplayDollOrInanimate = savedInanimate;
             }
         }
 
@@ -342,10 +613,14 @@ namespace TerrariaChaosLab.Systems
             Player player = Main.LocalPlayer;
             if (player == null || !player.active) return;
 
-            // Keep player safely hidden and stationary inside window while walking & shooting on the Win11 title bar!
+            // Keep real in-window player safely stationary & suppress armor shadow/outline echoes while on the Win11 title bar!
+            // (Actual visual hiding of 100% of player layers is handled cleanly by BreakoutPlayer.HideDrawLayers!)
             if (WofRooftopActive && !player.dead)
             {
-                player.invis = true;
+                player.armorEffectDrawShadow = false;
+                player.armorEffectDrawShadowSubtle = false;
+                player.armorEffectDrawOutlines = false;
+                player.armorEffectDrawShadowEOCShield = false;
                 player.itemAnimation = 0;
                 player.velocity = Vector2.Zero;
                 player.fallStart = (int)(player.position.Y / 16f);

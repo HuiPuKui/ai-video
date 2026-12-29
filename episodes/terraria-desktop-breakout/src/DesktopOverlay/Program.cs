@@ -2695,6 +2695,7 @@ internal static class Program
                     ref shakeAmp);
 
                 // 10.7 Update Wall of Flesh (EP05) real-desktop breakout, rooftop gunplay, real Win11 Firewall shield, drag-behind whip & horizontal squeeze!
+                float wofGameScale = zoomX * clientScaleX;
                 if (wofMode)
                 {
                     wofCtrl.Update(
@@ -2710,6 +2711,7 @@ internal static class Program
                         ovY,
                         ovW,
                         ovH,
+                        wofGameScale,
                         props,
                         (cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg),
                         SpawnBurst,
@@ -2788,7 +2790,12 @@ internal static class Program
                     WofLeftBounceActive = wofMode && wofCtrl.WofLeftBounceActive,
                     WofHorizontalCrushActive = wofMode && wofCtrl.WofHorizontalCrushActive,
                     WofCrushStage = wofMode ? wofCtrl.WofCrushStage : 0,
-                    WofFrontVx = wofMode ? OverlayToViewport(wofCtrl.WofFrontOvX, ovH * 0.5f).X : 0f
+                    WofFrontVx = wofMode ? OverlayToViewport(wofCtrl.WofFrontOvX, ovH * 0.5f).X : 0f,
+                    WofRooftopFacing = wofMode ? wofCtrl.WofRooftopFacing : -1,
+                    WofRooftopMoveSpeed = wofMode ? wofCtrl.WofRooftopMoveSpeed : 0f,
+                    WofRooftopVelY = wofMode ? wofCtrl.WofRooftopVelY : 0f,
+                    WofRooftopShooting = wofMode && wofCtrl.WofRooftopShooting,
+                    WofRooftopAimAngle = wofMode ? wofCtrl.WofRooftopAimAngle : MathF.PI
                 };
 
                 try
@@ -2971,7 +2978,7 @@ internal static class Program
                 // EP05 Wall of Flesh full-screen 1080p breakout, rooftop player/gun & real Firewall interaction
                 if (wofMode && wofCtrl.WofBreakoutMode)
                 {
-                    wofCtrl.Render(winR, ovX, ovY, ovW, ovH);
+                    wofCtrl.Render(winR, ovX, ovY, ovW, ovH, wofGameScale);
                 }
                 if (wofMode && hasFreshTml && !latestTml!.WofAssetsExported)
                 {

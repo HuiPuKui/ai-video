@@ -1,3 +1,4 @@
+using System.IO.MemoryMappedFiles;
 using System.Numerics;
 using Raylib_cs;
 using Color = Raylib_cs.Color;
@@ -20,6 +21,15 @@ public enum WofPhase
 
 public sealed class WofOverlayController : IDisposable
 {
+    private const string LivePlayerMmfName = "TerrariaBreakout_LivePlayerFrame";
+    private const int LiveFrameW = 160;
+    private const int LiveFrameH = 160;
+    private const int LiveAnchorX = 80;
+    private const int LiveAnchorY = 128;
+    private const int LiveMmfMagic = 0x54504C52;
+    private const int LiveMmfHeaderBytes = 16;
+    private const int LiveMmfTotalBytes = LiveMmfHeaderBytes + LiveFrameW * LiveFrameH * 4;
+
     private readonly string _sharedAssetDir;
     private readonly RealFirewallWindowController _firewall = new();
     private readonly Random _rng = new();
@@ -27,6 +37,16 @@ public sealed class WofOverlayController : IDisposable
     private double _lastTexCheck = -10;
     private DateTime _lastPlayerTexWriteUtc = DateTime.MinValue;
     private DateTime _lastGunTexWriteUtc = DateTime.MinValue;
+
+    // Live 60fps 160x160 real-player mirror streamed via zero-disk-I/O Windows Shared Memory
+    private MemoryMappedFile? _livePlayerMmf;
+    private MemoryMappedViewAccessor? _livePlayerView;
+    private readonly byte[] _livePlayerPixels = new byte[LiveFrameW * LiveFrameH * 4];
+    private Texture2D _texLivePlayer;
+    private bool _livePlayerTexAllocated;
+    private bool _livePlayerHasFrame;
+    private int _lastLivePlayerSeq = -1;
+    private double _lastMmfRetryAt = -10;
 
     private Texture2D _texWall;
     private Texture2D _texMouth;
@@ -66,17 +86,24 @@ public sealed class WofOverlayController : IDisposable
     private readonly float[] _hungryYFrac = { 0.14f, 0.28f, 0.42f, 0.58f, 0.72f, 0.86f };
     private bool _ateLeftFiles;
 
-    // Rooftop player state (pure vanilla sprite walking & shooting on real Win11 title bar!)
+    // Rooftop player state (100% live real in-game character walking, jumping & shooting on real Win11 title bar!)
     private bool _rooftopPlayerVisible;
     private float _rooftopRelX = 220f; // Relative to winLeft
-    private float _rooftopJumpYOffset; // Negative = jumping above title bar
+    private float _rooftopJumpYOffset; // Negative = jumping above title bar; 0 = boots flush on winTop!
+    private float _rooftopJumpVelY;    // Vertical jump physics velocity (px/s)
     private int _rooftopFacing = -1;   // -1 = facing left (toward WoF), +1 = facing right (behind WoF!)
+    private float _rooftopMoveSpeedTml;
+    private float _rooftopVelYTml;
+    private bool _rooftopShooting;
+    private float _rooftopShootHoldTimer;
+    private float _rooftopAimAngle = MathF.PI;
     private float _rooftopWalkCycle;
     private float _gunRecoil;
     private float _muzzleFlashTimer;
     private double _nextShotAt;
     private int _bossHitsCount;
     private bool _autoFirewallTriggered;
+    private float _lastGameScale = 1.0f;
 
     // Desktop gun tracer bullets & authentic floating damage popups
     private struct DesktopBullet
@@ -155,6 +182,11 @@ public sealed class WofOverlayController : IDisposable
     public bool WofHorizontalCrushActive => Phase == WofPhase.HorizontalCrushAndSweep && !_crushKilled;
     public int WofCrushStage => _crushStage;
     public float WofFrontOvX => _wofFrontX;
+    public int WofRooftopFacing => _rooftopFacing;
+    public float WofRooftopMoveSpeed => _rooftopMoveSpeedTml;
+    public float WofRooftopVelY => _rooftopVelYTml;
+    public bool WofRooftopShooting => _rooftopShooting;
+    public float WofRooftopAimAngle => _rooftopAimAngle;
 
     public WofOverlayController(string sharedAssetDir)
     {
@@ -279,19 +311,84 @@ public sealed class WofOverlayController : IDisposable
             }
         }
 
-        string pPlayer = Path.Combine(_sharedAssetDir, "wof_player_walk.png");
-        if (File.Exists(pPlayer))
+        string pPlayerLive = Path.Combine(_sharedAssetDir, "wof_player_live.png");
+        if (File.Exists(pPlayerLive))
         {
-            DateTime wt = File.GetLastWriteTimeUtc(pPlayer);
+            DateTime wt = File.GetLastWriteTimeUtc(pPlayerLive);
             if (!_playerTexLoaded || wt > _lastPlayerTexWriteUtc)
             {
                 if (_playerTexLoaded) Raylib.UnloadTexture(_texPlayerWalk);
-                _texPlayerWalk = LoadPointTex(pPlayer);
+                _texPlayerWalk = LoadPointTex(pPlayerLive);
                 _playerTexLoaded = _texPlayerWalk.Id != 0;
                 _lastPlayerTexWriteUtc = wt;
-                if (_playerTexLoaded)
-                    Console.WriteLine($"[OK] Loaded live exported real Player walk strip ({_texPlayerWalk.Width}x{_texPlayerWalk.Height})!");
             }
+        }
+        PollLivePlayerTexture(now);
+    }
+
+    private unsafe void PollLivePlayerTexture(double now)
+    {
+        if (_livePlayerView == null)
+        {
+            if (now - _lastMmfRetryAt < 0.35) return;
+            _lastMmfRetryAt = now;
+            try
+            {
+                _livePlayerMmf = MemoryMappedFile.OpenExisting(LivePlayerMmfName, MemoryMappedFileRights.Read);
+                _livePlayerView = _livePlayerMmf.CreateViewAccessor(0, LiveMmfTotalBytes, MemoryMappedFileAccess.Read);
+            }
+            catch
+            {
+                return;
+            }
+        }
+
+        try
+        {
+            int magic = _livePlayerView.ReadInt32(0);
+            int w = _livePlayerView.ReadInt32(4);
+            int h = _livePlayerView.ReadInt32(8);
+            if (magic != LiveMmfMagic || w != LiveFrameW || h != LiveFrameH) return;
+
+            int seq1 = _livePlayerView.ReadInt32(12);
+            if ((seq1 & 1) != 0 || seq1 == _lastLivePlayerSeq) return;
+
+            _livePlayerView.ReadArray(LiveMmfHeaderBytes, _livePlayerPixels, 0, _livePlayerPixels.Length);
+            int seq2 = _livePlayerView.ReadInt32(12);
+            if (seq2 != seq1) return;
+
+            if (!_livePlayerTexAllocated)
+            {
+                Raylib_cs.Image blank = Raylib.GenImageColor(LiveFrameW, LiveFrameH, new Color(0, 0, 0, 0));
+                _texLivePlayer = Raylib.LoadTextureFromImage(blank);
+                Raylib.UnloadImage(blank);
+                if (_texLivePlayer.Id != 0)
+                {
+                    Raylib.SetTextureFilter(_texLivePlayer, TextureFilter.Point);
+                    _livePlayerTexAllocated = true;
+                }
+            }
+
+            if (_livePlayerTexAllocated)
+            {
+                fixed (byte* ptr = _livePlayerPixels)
+                {
+                    Raylib.UpdateTexture(_texLivePlayer, ptr);
+                }
+                _lastLivePlayerSeq = seq1;
+                if (!_livePlayerHasFrame)
+                {
+                    _livePlayerHasFrame = true;
+                    Console.WriteLine($"[OK] Connected to LIVE 60fps real Player mirror ({LiveFrameW}x{LiveFrameH} RGBA shared memory)!");
+                }
+            }
+        }
+        catch
+        {
+            try { _livePlayerView?.Dispose(); } catch { }
+            try { _livePlayerMmf?.Dispose(); } catch { }
+            _livePlayerView = null;
+            _livePlayerMmf = null;
         }
     }
 
@@ -380,14 +477,20 @@ public sealed class WofOverlayController : IDisposable
         _rooftopPlayerVisible = true;
         _rooftopRelX = Math.Clamp(winR.Width * 0.35f, 80f, Math.Max(120f, winR.Width - 80f));
         _rooftopJumpYOffset = 36f;
+        _rooftopJumpVelY = 0f;
         _rooftopFacing = -1;
+        _rooftopMoveSpeedTml = 0f;
+        _rooftopVelYTml = -5f;
+        _rooftopShooting = false;
+        _rooftopShootHoldTimer = 0f;
+        _rooftopAimAngle = MathF.PI;
         _bossHitsCount = 0;
         _autoFirewallTriggered = false;
         _eyesLookBackward = false;
 
         queueCmd("WOF_ENTER_ROOFTOP", 0, 0f, 0f, 0);
         spawnBurst(winR.Left + _rooftopRelX, winR.Top + 4f, 26, "glass");
-        Console.WriteLine("[WOF Act 2/6] 主角跳上真实窗口顶部！按 A/D 在标题栏上走，按住左键朝左扫射血肉墙！");
+        Console.WriteLine("[WOF Act 2/6] 主角跳上真实窗口顶部！按 A/D 走动、Space 跳跃，按住左键瞄准扫射肉山！");
     }
 
     public void StartFirewallShield(IntPtr tmlHwnd, RECT mon, RECT workR)
@@ -467,8 +570,12 @@ public sealed class WofOverlayController : IDisposable
         _eyesLookBackward = false;
         _eyeRageGlow = 0.6f;
         _dunkBaseWinRect = winR;
-        _dunkStartPos = new Vector2((winR.Left - ovX) + _rooftopRelX, (winR.Top - ovY) - 26f);
+        _dunkStartPos = new Vector2((winR.Left - ovX) + _rooftopRelX, (winR.Top - ovY) + _rooftopJumpYOffset);
         _dunkPlayerPos = _dunkStartPos;
+        _rooftopShooting = false;
+        _rooftopShootHoldTimer = 0f;
+        _rooftopMoveSpeedTml = 0f;
+        _rooftopVelYTml = 6f;
         _didDunkReturnCmd = false;
         _didLidSlapSfx = false;
         _rooftopPlayerVisible = true;
@@ -587,6 +694,7 @@ public sealed class WofOverlayController : IDisposable
         int ovY,
         int ovW,
         int ovH,
+        float gameScale,
         RealDesktopProps props,
         Action<string, int, float, float, int> queueCmd,
         Action<float, float, int, string> spawnBurst,
@@ -595,9 +703,14 @@ public sealed class WofOverlayController : IDisposable
     {
         _totalTime += dt;
         _phaseTime += dt;
+        _lastGameScale = Math.Clamp(gameScale, 0.5f, 3.0f);
         if (_gunRecoil > 0f) _gunRecoil = MathF.Max(0f, _gunRecoil - dt * 28f);
         if (_muzzleFlashTimer > 0f) _muzzleFlashTimer = MathF.Max(0f, _muzzleFlashTimer - dt);
         if (_shieldFlashTimer > 0f) _shieldFlashTimer = MathF.Max(0f, _shieldFlashTimer - dt);
+        if (_rooftopShootHoldTimer > 0f) _rooftopShootHoldTimer = MathF.Max(0f, _rooftopShootHoldTimer - dt);
+
+        if (WofBreakoutMode)
+            PollLivePlayerTexture(now);
 
         UpdatePopups(dt);
 
@@ -651,11 +764,18 @@ public sealed class WofOverlayController : IDisposable
             {
                 float t = (float)(_phaseTime / 0.42);
                 _rooftopJumpYOffset = -MathF.Sin(t * MathF.PI) * 95f + (1f - t) * 32f;
+                _rooftopVelYTml = t < 0.5f ? -6.5f : 5.5f;
+                _rooftopMoveSpeedTml = 0f;
+                _rooftopShooting = false;
             }
             else
             {
-                _rooftopJumpYOffset = 0f;
-                UpdateRooftopWalkAndShoot(dt, now, winR, ovX, ovY, lmbDown && !cursorOnTitleBar && !windowMovedThisFrame, queueCmd);
+                if (_phaseTime - dt < 0.42)
+                {
+                    _rooftopJumpYOffset = 0f;
+                    _rooftopJumpVelY = 0f;
+                }
+                UpdateRooftopWalkAndShoot(dt, now, winR, ovX, ovY, curPt, lmbDown && !cursorOnTitleBar && !windowMovedThisFrame, queueCmd);
             }
 
             if (!_autoFirewallTriggered && _bossHitsCount >= 10)
@@ -702,7 +822,7 @@ public sealed class WofOverlayController : IDisposable
             _firewall.UpdatePosition(fwDrawX, fwDrawY, dt, overlayHwnd);
 
             // Allow rooftop player to keep walking & shooting right into the REAL Firewall shield!
-            UpdateRooftopWalkAndShoot(dt, now, winR, ovX, ovY, lmbDown && !cursorOnTitleBar && !windowMovedThisFrame, queueCmd);
+            UpdateRooftopWalkAndShoot(dt, now, winR, ovX, ovY, curPt, lmbDown && !cursorOnTitleBar && !windowMovedThisFrame, queueCmd);
         }
         else if (Phase == WofPhase.BehindBackAttack)
         {
@@ -713,7 +833,7 @@ public sealed class WofOverlayController : IDisposable
 
             _rooftopFacing = 1; // Aim RIGHT into Wall of Flesh's back!
             bool autoSneakFire = _phaseTime >= 0.12 && _phaseTime < 1.35;
-            UpdateRooftopWalkAndShoot(dt, now, winR, ovX, ovY, (lmbDown && !cursorOnTitleBar) || autoSneakFire, queueCmd);
+            UpdateRooftopWalkAndShoot(dt, now, winR, ovX, ovY, curPt, (lmbDown && !cursorOnTitleBar) || autoSneakFire, queueCmd);
 
             if (!lmbDown)
                 _behindReleaseElapsed += dt;
@@ -726,6 +846,13 @@ public sealed class WofOverlayController : IDisposable
         }
         else if (Phase == WofPhase.TongueWhipRight)
         {
+            _rooftopShooting = false;
+            _rooftopShootHoldTimer = 0f;
+            _rooftopMoveSpeedTml = 0f;
+            _rooftopVelYTml = _phaseTime >= 0.72 && _phaseTime < 1.48 ? -4f : 0f;
+            _rooftopJumpYOffset = 0f;
+            _rooftopJumpVelY = 0f;
+
             // Update knocking-away real Firewall window physics if launched
             _firewall.UpdatePosition(mon.Left + _wofFrontX + 26f, workR.Top + (workR.Height - _firewall.Height) * 0.5f, dt, overlayHwnd);
 
@@ -806,13 +933,14 @@ public sealed class WofOverlayController : IDisposable
             float winMidX = (winLeftOv + winRightOv) * 0.5f;
             Vector2 apexPos = new(winMidX, MathF.Max(70f, winTopOv - 150f));
             Vector2 dunkInsidePos = new(winMidX, winTopOv + 72f);
+            Vector2 torsoOff = new(0f, -22f * _lastGameScale);
 
             if (_phaseTime < 0.34)
             {
                 // Tongue snaps onto the rooftop player standing on the title bar
                 float k = EaseOutCubic((float)(_phaseTime / 0.34));
                 _tongueVisible = true;
-                _tongueTipOv = Vector2.Lerp(mouthOv, _dunkStartPos, k);
+                _tongueTipOv = Vector2.Lerp(mouthOv, _dunkStartPos + torsoOff, k);
                 _dunkPlayerPos = _dunkStartPos;
             }
             else if (_phaseTime < 0.72)
@@ -821,7 +949,7 @@ public sealed class WofOverlayController : IDisposable
                 float k = EaseOutCubic((float)((_phaseTime - 0.34) / 0.38));
                 _dunkPlayerPos = Vector2.Lerp(_dunkStartPos, apexPos, k);
                 _tongueVisible = true;
-                _tongueTipOv = _dunkPlayerPos;
+                _tongueTipOv = _dunkPlayerPos + torsoOff;
             }
             else if (_phaseTime < 0.98)
             {
@@ -829,7 +957,7 @@ public sealed class WofOverlayController : IDisposable
                 float k = EaseInCubic((float)((_phaseTime - 0.72) / 0.26));
                 _dunkPlayerPos = Vector2.Lerp(apexPos, dunkInsidePos, k);
                 _tongueVisible = true;
-                _tongueTipOv = _dunkPlayerPos;
+                _tongueTipOv = _dunkPlayerPos + torsoOff;
             }
             else
             {
@@ -966,55 +1094,116 @@ public sealed class WofOverlayController : IDisposable
         RECT winR,
         int ovX,
         int ovY,
+        POINT curPt,
         bool wantShoot,
         Action<string, int, float, float, int> queueCmd)
     {
         bool leftDown = (Win32.GetAsyncKeyState(0x41) & 0x8000) != 0 || (Win32.GetAsyncKeyState(0x25) & 0x8000) != 0;  // A / Left
         bool rightDown = (Win32.GetAsyncKeyState(0x44) & 0x8000) != 0 || (Win32.GetAsyncKeyState(0x27) & 0x8000) != 0; // D / Right
+        bool jumpDown = (Win32.GetAsyncKeyState(0x20) & 0x8000) != 0 || (Win32.GetAsyncKeyState(0x57) & 0x8000) != 0 || (Win32.GetAsyncKeyState(0x26) & 0x8000) != 0; // Space / W / Up
 
-        float moveSpeed = 240f;
+        float moveSpeed = 240f * _lastGameScale;
         float moveX = 0f;
         if (leftDown) moveX -= 1f;
         if (rightDown) moveX += 1f;
 
         if (MathF.Abs(moveX) > 0.1f)
         {
-            _rooftopRelX = Math.Clamp(_rooftopRelX + moveX * moveSpeed * dt, 30f, Math.Max(60f, winR.Width - 30f));
+            _rooftopRelX = Math.Clamp(_rooftopRelX + moveX * moveSpeed * dt, 24f, Math.Max(48f, winR.Width - 24f));
             _rooftopWalkCycle += dt * 11f;
-            if (Phase != WofPhase.BehindBackAttack)
-                _rooftopFacing = moveX < 0f ? -1 : 1;
+            _rooftopMoveSpeedTml = 4.6f;
         }
         else
         {
-            // Keep facing toward Wall of Flesh while idle/shooting
-            float winLeftOv = winR.Left - ovX;
-            float playerOvX = winLeftOv + _rooftopRelX;
-            _rooftopFacing = _wofFrontX < playerOvX ? -1 : 1;
             _rooftopWalkCycle = 0f;
+            _rooftopMoveSpeedTml = 0f;
         }
 
-        if (wantShoot && now >= _nextShotAt)
+        // Authentic vanilla jump & gravity right on top of the Win11 title bar!
+        if (jumpDown && _rooftopJumpYOffset >= -1f && _rooftopJumpVelY >= 0f)
         {
-            _nextShotAt = now + 0.115; // Crisp Minishark rapid-fire cadence (~8.7 shots/sec)!
-            _gunRecoil = 5.5f;
-            _muzzleFlashTimer = 0.055f;
-
-            float winLeftOv = winR.Left - ovX;
-            float winTopOv = winR.Top - ovY;
-            float muzzleX = winLeftOv + _rooftopRelX + _rooftopFacing * 44f;
-            float muzzleY = winTopOv - 26f + _rooftopJumpYOffset;
-            float spreadY = ((float)_rng.NextDouble() - 0.5f) * 90f;
-
-            _bullets.Add(new DesktopBullet
-            {
-                Pos = new Vector2(muzzleX, muzzleY),
-                Vel = new Vector2(_rooftopFacing * 1550f, spreadY),
-                Life = 1.6f,
-                Bounced = false
-            });
-
-            queueCmd("WOF_ROOFTOP_SHOT_SFX", 0, 0f, 0f, 0);
+            _rooftopJumpVelY = -520f * _lastGameScale;
         }
+        if (_rooftopJumpYOffset < 0f || _rooftopJumpVelY < 0f)
+        {
+            _rooftopJumpVelY += 1550f * _lastGameScale * dt;
+            _rooftopJumpYOffset += _rooftopJumpVelY * dt;
+            if (_rooftopJumpYOffset >= 0f)
+            {
+                _rooftopJumpYOffset = 0f;
+                _rooftopJumpVelY = 0f;
+            }
+        }
+        _rooftopVelYTml = (_rooftopJumpYOffset < -1f) ? (_rooftopJumpVelY / (60f * _lastGameScale)) : 0f;
+
+        float winLeftOv = winR.Left - ovX;
+        float winTopOv = winR.Top - ovY;
+        float playerOvX = winLeftOv + _rooftopRelX;
+        float shoulderOvY = winTopOv + _rooftopJumpYOffset - 22f * _lastGameScale;
+
+        if (Phase == WofPhase.BehindBackAttack)
+        {
+            _rooftopFacing = 1;
+            _rooftopAimAngle = 0f;
+        }
+        else if (wantShoot)
+        {
+            // Aim naturally toward the user's real desktop cursor (clamped smoothly to horizontal/diagonal combat angles)!
+            float curOvX = curPt.X - ovX;
+            float curOvY = curPt.Y - ovY;
+            float dx = curOvX - playerOvX;
+            float dy = curOvY - shoulderOvY;
+            if (MathF.Abs(dx) > 6f || MathF.Abs(dy) > 6f)
+            {
+                _rooftopFacing = dx < 0f ? -1 : 1;
+                _rooftopAimAngle = MathF.Atan2(dy, dx);
+            }
+            else
+            {
+                _rooftopFacing = _wofFrontX < playerOvX ? -1 : 1;
+                _rooftopAimAngle = _rooftopFacing < 0 ? MathF.PI : 0f;
+            }
+        }
+        else if (MathF.Abs(moveX) > 0.1f)
+        {
+            _rooftopFacing = moveX < 0f ? -1 : 1;
+            _rooftopAimAngle = _rooftopFacing < 0 ? MathF.PI : 0f;
+        }
+        else
+        {
+            _rooftopFacing = _wofFrontX < playerOvX ? -1 : 1;
+            _rooftopAimAngle = _rooftopFacing < 0 ? MathF.PI : 0f;
+        }
+
+        if (wantShoot)
+        {
+            _rooftopShootHoldTimer = 0.18f;
+            if (now >= _nextShotAt)
+            {
+                _nextShotAt = now + 0.115; // Crisp Minishark rapid-fire cadence (~8.7 shots/sec)!
+                _gunRecoil = 4.0f;
+                _muzzleFlashTimer = 0.055f;
+
+                Vector2 aimDir = new(MathF.Cos(_rooftopAimAngle), MathF.Sin(_rooftopAimAngle));
+                Vector2 muzzlePos = new Vector2(playerOvX, shoulderOvY) + aimDir * (30f * _lastGameScale);
+                float spreadRad = ((float)_rng.NextDouble() - 0.5f) * 0.06f;
+                Vector2 shotDir = new(
+                    MathF.Cos(_rooftopAimAngle + spreadRad),
+                    MathF.Sin(_rooftopAimAngle + spreadRad));
+
+                _bullets.Add(new DesktopBullet
+                {
+                    Pos = muzzlePos,
+                    Vel = shotDir * 1580f,
+                    Life = 1.6f,
+                    Bounced = false
+                });
+
+                queueCmd("WOF_ROOFTOP_SHOT_SFX", 0, 0f, 0f, 0);
+            }
+        }
+
+        _rooftopShooting = _rooftopShootHoldTimer > 0f;
     }
 
     private void UpdateDesktopBullets(
@@ -1136,11 +1325,12 @@ public sealed class WofOverlayController : IDisposable
         }
     }
 
-    public void Render(RECT winR, int ovX, int ovY, int ovW, int ovH)
+    public void Render(RECT winR, int ovX, int ovY, int ovW, int ovH, float gameScale)
     {
         if (Phase == WofPhase.Idle || Phase == WofPhase.PostSweepGuideRevenge || !TexturesLoaded)
             return;
 
+        float pScale = Math.Clamp(gameScale, 0.5f, 3.0f);
         float winLeftOv = winR.Left - ovX;
         float winTopOv = winR.Top - ovY;
 
@@ -1229,13 +1419,13 @@ public sealed class WofOverlayController : IDisposable
             }
         }
 
-        // 6. Rooftop Player (100% real exported local player sprite + real held gun sprite, ZERO fake expressions!)
+        // 6. Rooftop Player (100% live real in-game character mirror at exact 1:1 game scale, boots flush on winTop!)
         if (_rooftopPlayerVisible)
         {
-            Vector2 pPos = Phase == WofPhase.DunkBackInWindow
+            Vector2 footPos = Phase == WofPhase.DunkBackInWindow
                 ? _dunkPlayerPos
-                : new Vector2(winLeftOv + _rooftopRelX, winTopOv - 28f + _rooftopJumpYOffset);
-            DrawRooftopPlayerAndGun(pPos);
+                : new Vector2(winLeftOv + _rooftopRelX, winTopOv + _rooftopJumpYOffset);
+            DrawRooftopPlayer(footPos, pScale);
         }
 
         // 7. Bright high-contrast Meteor Shot tracer bullets across the desktop!
@@ -1278,43 +1468,38 @@ public sealed class WofOverlayController : IDisposable
         }
     }
 
-    private void DrawRooftopPlayerAndGun(Vector2 centerPos)
+    private void DrawRooftopPlayer(Vector2 footPos, float pScale)
     {
-        float pScale = 1.65f;
-        if (_playerTexLoaded)
+        if (_livePlayerHasFrame && _livePlayerTexAllocated)
         {
-            int frameIdx = _rooftopWalkCycle > 0.05f ? (1 + ((int)_rooftopWalkCycle % 3)) : 0;
-            float fw = _texPlayerWalk.Width / 4f;
-            float fh = _texPlayerWalk.Height;
-            var src = new Rectangle(frameIdx * fw, 0, _rooftopFacing < 0 ? -fw : fw, fh);
-            float dw = fw * pScale;
-            float dh = fh * pScale;
-            Raylib.DrawTexturePro(_texPlayerWalk, src, new Rectangle(centerPos.X, centerPos.Y - 10f, dw, dh), new Vector2(dw * 0.5f, dh * 0.5f), 0f, Color.White);
+            // 100% LIVE real in-game character rendered by Terraria's own PlayerRenderer at exact 1:1 scale!
+            // Includes exact armor, vanity, dyes, shield, cape, wings, boots, walk/jump frames AND native held weapon!
+            float dw = LiveFrameW * pScale;
+            float dh = LiveFrameH * pScale;
+            var src = new Rectangle(0, 0, LiveFrameW, LiveFrameH);
+            var dst = new Rectangle(footPos.X, footPos.Y, dw, dh);
+            var origin = new Vector2(LiveAnchorX * pScale, LiveAnchorY * pScale);
+            Raylib.DrawTexturePro(_texLivePlayer, src, dst, origin, 0f, Color.White);
         }
-        else
+        else if (_playerTexLoaded)
         {
-            // Minimal clean placeholder only before first GPU snapshot arrives
-            Raylib.DrawRectangle((int)(centerPos.X - 16), (int)(centerPos.Y - 34), 32, 56, new Color(65, 145, 225, 255));
+            // Crisp 160x160 static fallback only if shared memory stream hasn't connected yet
+            float dw = _texPlayerWalk.Width * pScale;
+            float dh = _texPlayerWalk.Height * pScale;
+            var src = new Rectangle(0, 0, _rooftopFacing < 0 ? -_texPlayerWalk.Width : _texPlayerWalk.Width, _texPlayerWalk.Height);
+            var dst = new Rectangle(footPos.X, footPos.Y, dw, dh);
+            var origin = new Vector2(LiveAnchorX * pScale, LiveAnchorY * pScale);
+            Raylib.DrawTexturePro(_texPlayerWalk, src, dst, origin, 0f, Color.White);
         }
 
-        // Draw authentic vanilla held gun (or Minishark) aimed horizontally with snappy recoil & muzzle flash!
-        Texture2D gunTex = _gunTexLoaded ? _texHeldGun : (_minisharkLoaded ? _texMinishark : default);
-        if (gunTex.Id != 0 && Phase != WofPhase.DunkBackInWindow)
+        // Crisp muzzle flash spark right at the gun barrel tip only on fire frames
+        if (_muzzleFlashTimer > 0f && Phase != WofPhase.DunkBackInWindow)
         {
-            float gScale = 1.55f;
-            float gw = gunTex.Width * gScale;
-            float gh = gunTex.Height * gScale;
-            float gx = centerPos.X + _rooftopFacing * (18f - _gunRecoil);
-            float gy = centerPos.Y + 2f;
-            var gSrc = new Rectangle(0, 0, _rooftopFacing < 0 ? -gunTex.Width : gunTex.Width, gunTex.Height);
-            Raylib.DrawTexturePro(gunTex, gSrc, new Rectangle(gx, gy, gw, gh), new Vector2(gw * 0.5f, gh * 0.5f), 0f, Color.White);
-
-            if (_muzzleFlashTimer > 0f)
-            {
-                float mx = gx + _rooftopFacing * (gw * 0.52f);
-                Raylib.DrawCircleV(new Vector2(mx, gy - 2f), 14f, new Color(255, 165, 40, 230));
-                Raylib.DrawCircleV(new Vector2(mx, gy - 2f), 7f, new Color(255, 250, 200, 255));
-            }
+            Vector2 shoulder = new(footPos.X, footPos.Y - 22f * pScale);
+            Vector2 aimDir = new(MathF.Cos(_rooftopAimAngle), MathF.Sin(_rooftopAimAngle));
+            Vector2 muzzle = shoulder + aimDir * (30f * pScale);
+            Raylib.DrawCircleV(muzzle, 9f * pScale, new Color(255, 165, 40, 230));
+            Raylib.DrawCircleV(muzzle, 4.5f * pScale, new Color(255, 250, 200, 255));
         }
     }
 
@@ -1382,6 +1567,11 @@ public sealed class WofOverlayController : IDisposable
     public void Dispose()
     {
         _firewall.Dispose();
+        try { _livePlayerView?.Dispose(); } catch { }
+        try { _livePlayerMmf?.Dispose(); } catch { }
+        _livePlayerView = null;
+        _livePlayerMmf = null;
+        if (_livePlayerTexAllocated) { Raylib.UnloadTexture(_texLivePlayer); _livePlayerTexAllocated = false; }
         UnloadCoreWofTextures();
         if (_minisharkLoaded) { Raylib.UnloadTexture(_texMinishark); _minisharkLoaded = false; }
         if (_gunTexLoaded) { Raylib.UnloadTexture(_texHeldGun); _gunTexLoaded = false; }

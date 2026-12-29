@@ -259,5 +259,10 @@ namespace TerrariaChaosLab.Systems
         public bool WofHorizontalCrushActive { get; set; }
         public int WofCrushStage { get; set; } // 0, 1, 2, 3
         public float WofFrontVx { get; set; }  // Wall of Flesh front X in game viewport coordinates
+        public int WofRooftopFacing { get; set; } = -1; // -1 left, +1 right
+        public float WofRooftopMoveSpeed { get; set; }  // 0 = idle, >0 = vanilla walk speed
+        public float WofRooftopVelY { get; set; }       // 0 = grounded, !=0 = airborne jump/fall
+        public bool WofRooftopShooting { get; set; }    // true while firing held weapon on title bar
+        public float WofRooftopAimAngle { get; set; }   // radians in screen space from shoulder to aim target
     }
 }
