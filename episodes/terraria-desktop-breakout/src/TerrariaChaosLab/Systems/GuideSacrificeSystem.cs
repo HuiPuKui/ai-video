@@ -1,6 +1,7 @@
 using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 using ReLogic.Content;
 using Terraria;
 using Terraria.Audio;
@@ -30,8 +31,8 @@ namespace TerrariaChaosLab.Systems
 
     /// <summary>
     /// Wall of Flesh Opening Act:
-    ///   1. Press [G] (or Middle-Click / Alt+Right-Click on the Guide) -> Player hoists the REAL Guide NPC
-    ///      (`NPCID.Guide`) aloft by the front of his shirt collar (`握着向导胸前的衣服`)!
+    ///   1. Press [G] anywhere (zero clicking/finding needed!) -> instantly pulls/spawns the REAL Guide NPC
+    ///      (`NPCID.Guide`) straight into the player's raised hand (`握着向导胸前的衣服`)!
     ///   2. While held, the Guide dangles from his pinched chest shirt with full pendulum inertia, kicks wildly
     ///      in mid-air, screams with panic speech bubbles & sweat droplets, and tugs on the player's raised arm!
     ///   3. Left-Click (toward cursor) or press [G] again -> Player whips arm down and yeets the real Guide
@@ -93,7 +94,7 @@ namespace TerrariaChaosLab.Systems
         private static Vector2 _pendingWofPos;
         private static int _grabCooldownTicks;
         private static bool _prevMouseLeft;
-        private static bool _prevMouseMiddle;
+        private static bool _prevRawGDown;
         private static int _yellIndex;
 
         private static readonly string[] HoldPanicLines =
@@ -147,7 +148,7 @@ namespace TerrariaChaosLab.Systems
             _pendingWofTicks = 0;
             _grabCooldownTicks = 0;
             _prevMouseLeft = false;
-            _prevMouseMiddle = false;
+            _prevRawGDown = false;
             _yellIndex = 0;
 
             RevengeState = GuideRevengeState.None;
@@ -319,15 +320,22 @@ namespace TerrariaChaosLab.Systems
                 ThrowAnimTicks--;
 
             bool mouseLeftJustPressed = Main.mouseLeft && !_prevMouseLeft;
-            bool mouseMidJustPressed = Main.mouseMiddle && !_prevMouseMiddle;
             _prevMouseLeft = Main.mouseLeft;
-            _prevMouseMiddle = Main.mouseMiddle;
+
+            bool rawGDown = !Main.drawingPlayerChat && !Main.editSign && !Main.editChest && !Main.blockInput
+                && Main.keyState.IsKeyDown(Keys.G);
+            bool rawGJustPressed = rawGDown && !_prevRawGDown;
+            _prevRawGDown = rawGDown;
 
             bool shiftDown = Main.keyState.PressingShift();
 
             // Instant director retake hotkey: [H] or [Shift + G]
+            bool keybindGJustPressed = KeyGuideGrabThrow != null && KeyGuideGrabThrow.JustPressed;
+            bool fallbackGJustPressed = rawGJustPressed && (KeyGuideGrabThrow == null || KeyGuideGrabThrow.GetAssignedKeys().Count == 0);
+            bool anyGJustPressed = keybindGJustPressed || fallbackGJustPressed;
+
             if ((KeyGuideReset != null && KeyGuideReset.JustPressed)
-                || (shiftDown && KeyGuideGrabThrow != null && KeyGuideGrabThrow.JustPressed))
+                || (shiftDown && anyGJustPressed))
             {
                 QuickResetForRetake(player);
                 return;
@@ -355,29 +363,13 @@ namespace TerrariaChaosLab.Systems
                 return;
             }
 
-            bool keyPressed = !shiftDown && KeyGuideGrabThrow != null && KeyGuideGrabThrow.JustPressed;
+            bool keyPressed = !shiftDown && anyGJustPressed;
 
-            // Optional direct Middle-Click on nearby Guide to grab him seamlessly
-            bool middleGrabClicked = false;
-            if (State == GuideSacrificeState.Idle && mouseMidJustPressed && !player.mouseInterface)
-            {
-                int gIdx = FindNearestGuide(Main.MouseWorld, 64f);
-                if (gIdx != -1 && Vector2.Distance(player.Center, Main.npc[gIdx].Center) <= 220f)
-                    middleGrabClicked = true;
-            }
-
-            if (State == GuideSacrificeState.Idle && (keyPressed || middleGrabClicked) && _grabCooldownTicks == 0)
+            // Press [G] ANYWHERE (no clicking/finding Guide required!) -> instantly pull/spawn the real Guide straight into your hand!
+            if (State != GuideSacrificeState.Holding && keyPressed && _grabCooldownTicks == 0)
             {
                 BeginGrabGuide(player);
                 return;
-            }
-
-            if (IsTrackedGuide(npc) && npc.whoAmI == RevengeGuideWhoAmI && RevengeState != GuideRevengeState.None && RevengeState != GuideRevengeState.ArmedForRespawn)
-            {
-                npc.timeLeft = 7200;
-                npc.dontTakeDamage = true;
-                npc.lavaImmune = true;
-                return false;
             }
 
             if (State == GuideSacrificeState.Holding)
@@ -388,6 +380,10 @@ namespace TerrariaChaosLab.Systems
                     HeldGuideWhoAmI = -1;
                     return;
                 }
+
+                // Never allow clicking/talking to the Guide while holding him
+                if (player.talkNPC == HeldGuideWhoAmI)
+                    player.SetTalkNPC(-1);
 
                 // Throw trigger: Left-Click (aimed toward mouse!) OR press [G] again (crisp cinematic downward-forward toss!)
                 bool clickThrow = mouseLeftJustPressed && !player.mouseInterface && _holdTicks >= 10;
@@ -403,32 +399,44 @@ namespace TerrariaChaosLab.Systems
 
         private static void BeginGrabGuide(Player player)
         {
-            // Find existing live Guide; if none or far away (> 360px), bring/spawn the real Guide right in front of player!
+            CancelGuideRevenge(player);
+
+            int dir = player.direction != 0 ? player.direction : 1;
+            ArmRotation = -dir * (MathHelper.PiOver2 + 0.28f);
+            HeldGuideDir = -dir;
+            Vector2 handPos = GetPlayerFrontHandWorldPos(player, ArmRotation);
+            Vector2 holdCenter = handPos + new Vector2(dir * 16f, -4f);
+
+            // Find ANY live Guide anywhere in the world; if dead/missing, spawn a fresh real Guide straight into your hand!
             int gIdx = FindAnyGuide();
             if (gIdx == -1)
             {
-                var src = new EntitySource_Misc("GuideSacrificeRetake");
-                int sx = (int)(player.Center.X + player.direction * 36f);
-                int sy = (int)(player.Center.Y - 12f);
-                gIdx = NPC.NewNPC(src, sx, sy, NPCID.Guide);
+                var src = new EntitySource_Misc("GuideSacrificeGrab");
+                gIdx = NPC.NewNPC(src, (int)holdCenter.X, (int)holdCenter.Y, NPCID.Guide);
             }
 
             if (!IsValidGuide(gIdx)) return;
 
             NPC guide = Main.npc[gIdx];
-            // If Guide is across the map, pull him right into the player's hand so recording starts immediately!
-            if (Vector2.Distance(player.Center, guide.Center) > 360f)
-            {
-                guide.Center = player.Center + new Vector2(player.direction * 30f, -14f);
-            }
+            // ALWAYS snap the Guide straight into the player's raised hand on frame 0 — zero need to find or click him!
+            guide.Center = holdCenter;
+            guide.velocity = Vector2.Zero;
+            guide.direction = HeldGuideDir;
+            guide.spriteDirection = HeldGuideDir;
+            guide.noGravity = true;
+            guide.noTileCollide = true;
+            guide.dontTakeDamage = true;
+            guide.life = guide.lifeMax;
+            guide.timeLeft = 7200;
 
             HeldGuideWhoAmI = gIdx;
             State = GuideSacrificeState.Holding;
             _holdTicks = 0;
-            _pendulumVel = player.direction * -0.14f;
-            PendulumAngle = player.direction * -0.18f;
+            _pendulumVel = dir * -0.14f;
+            PendulumAngle = dir * -0.18f;
+            guide.rotation = PendulumAngle;
             _prevPlayerVelX = player.velocity.X;
-            _prevPlayerDir = player.direction;
+            _prevPlayerDir = dir;
             _yellIndex = 0;
             _grabCooldownTicks = 12;
 
@@ -438,8 +446,8 @@ namespace TerrariaChaosLab.Systems
             if (player.talkNPC == gIdx)
                 player.SetTalkNPC(-1);
 
-            SoundEngine.PlaySound(SoundID.Item1 with { Volume = 0.85f, Pitch = 0.25f }, guide.Center);
-            SoundEngine.PlaySound(SoundID.NPCHit1 with { Volume = 0.65f, Pitch = 0.45f }, guide.Center);
+            SoundEngine.PlaySound(SoundID.Item1 with { Volume = 0.85f, Pitch = 0.25f }, holdCenter);
+            SoundEngine.PlaySound(SoundID.NPCHit1 with { Volume = 0.65f, Pitch = 0.45f }, holdCenter);
             CombatText.NewText(guide.Hitbox, new Color(255, 240, 120), "？！", dramatic: true);
         }
 
@@ -998,24 +1006,6 @@ namespace TerrariaChaosLab.Systems
                     return i;
             }
             return -1;
-        }
-
-        private static int FindNearestGuide(Vector2 worldPos, float maxDist)
-        {
-            int best = -1;
-            float bestD = maxDist;
-            for (int i = 0; i < Main.maxNPCs; i++)
-            {
-                NPC n = Main.npc[i];
-                if (!n.active || n.type != NPCID.Guide) continue;
-                float d = Vector2.Distance(worldPos, n.Center);
-                if (d < bestD)
-                {
-                    bestD = d;
-                    best = i;
-                }
-            }
-            return best;
         }
     }
 }
