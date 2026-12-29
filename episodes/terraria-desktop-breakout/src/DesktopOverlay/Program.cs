@@ -2718,6 +2718,7 @@ internal static class Program
                         ovW,
                         ovH,
                         wofGameScale,
+                        hasFreshTml ? latestTml!.Wof : null,
                         props,
                         (cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg),
                         SpawnBurst,

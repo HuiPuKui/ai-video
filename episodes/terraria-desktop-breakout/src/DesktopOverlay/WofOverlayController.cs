@@ -90,24 +90,36 @@ public sealed class WofOverlayController : IDisposable
     private bool _rooftopPlayerVisible;
     private float _rooftopRelX = 220f; // Relative to winLeft
     private float _rooftopJumpYOffset; // Negative = jumping above title bar; 0 = boots flush on winTop!
-    private float _rooftopJumpVelY;    // Vertical jump physics velocity (px/s)
+    private float _rooftopVelXTml;     // Terraria world horizontal velocity (px/tick)
+    private float _rooftopVelYTml;     // Terraria world vertical velocity (px/tick)
+    private float _rooftopJumpTicks;   // Remaining vanilla variable-height jump hold ticks (max 15)
+    private bool _prevJumpDown;
     private int _rooftopFacing = -1;   // -1 = facing left (toward WoF), +1 = facing right (behind WoF!)
     private float _rooftopMoveSpeedTml;
-    private float _rooftopVelYTml;
     private bool _rooftopShooting;
     private float _rooftopShootHoldTimer;
     private float _rooftopAimAngle = MathF.PI;
-    private float _rooftopWalkCycle;
-    private float _gunRecoil;
     private float _muzzleFlashTimer;
     private double _nextShotAt;
     private int _bossHitsCount;
     private bool _autoFirewallTriggered;
     private float _lastGameScale = 1.0f;
 
-    // Desktop gun tracer bullets & authentic floating damage popups
+    // Live player movement & Space Gun parameters mirrored from Main.LocalPlayer!
+    private float _plrMaxRunSpeed = 3.0f;
+    private float _plrAccRunSpeed = 6.0f;
+    private float _plrRunAccel = 0.10f;
+    private float _plrRunSlowdown = 0.20f;
+    private float _plrJumpSpeed = 5.01f;
+    private float _plrGravity = 0.40f;
+    private int _spaceGunUseTime = 17;
+    private int _spaceGunDamage = 22;
+    private float _spaceGunScale = 1.0f;
+
+    // Desktop Space Gun green laser beams & authentic floating damage popups
     private struct DesktopBullet
     {
+        public Vector2 Origin; // Exact muzzle (or bounce point) so beam tail NEVER pokes backwards through gun/player!
         public Vector2 Pos;
         public Vector2 Vel;
         public float Life;
@@ -477,10 +489,11 @@ public sealed class WofOverlayController : IDisposable
         _rooftopPlayerVisible = true;
         _rooftopRelX = Math.Clamp(winR.Width * 0.35f, 80f, Math.Max(120f, winR.Width - 80f));
         _rooftopJumpYOffset = 36f;
-        _rooftopJumpVelY = 0f;
+        _rooftopVelXTml = 0f;
+        _rooftopVelYTml = -5f;
+        _rooftopJumpTicks = 0f;
         _rooftopFacing = -1;
         _rooftopMoveSpeedTml = 0f;
-        _rooftopVelYTml = -5f;
         _rooftopShooting = false;
         _rooftopShootHoldTimer = 0f;
         _rooftopAimAngle = MathF.PI;
@@ -695,6 +708,7 @@ public sealed class WofOverlayController : IDisposable
         int ovW,
         int ovH,
         float gameScale,
+        WofDto? wofTelemetry,
         RealDesktopProps props,
         Action<string, int, float, float, int> queueCmd,
         Action<float, float, int, string> spawnBurst,
@@ -704,7 +718,18 @@ public sealed class WofOverlayController : IDisposable
         _totalTime += dt;
         _phaseTime += dt;
         _lastGameScale = Math.Clamp(gameScale, 0.5f, 3.0f);
-        if (_gunRecoil > 0f) _gunRecoil = MathF.Max(0f, _gunRecoil - dt * 28f);
+        if (wofTelemetry != null)
+        {
+            if (wofTelemetry.MaxRunSpeed > 0.5f) _plrMaxRunSpeed = wofTelemetry.MaxRunSpeed;
+            if (wofTelemetry.AccRunSpeed > 0.5f) _plrAccRunSpeed = MathF.Max(_plrMaxRunSpeed, wofTelemetry.AccRunSpeed);
+            if (wofTelemetry.RunAccel > 0.01f) _plrRunAccel = wofTelemetry.RunAccel;
+            if (wofTelemetry.RunSlowdown > 0.01f) _plrRunSlowdown = wofTelemetry.RunSlowdown;
+            if (wofTelemetry.JumpSpeed > 1.0f) _plrJumpSpeed = wofTelemetry.JumpSpeed;
+            if (wofTelemetry.Gravity > 0.05f) _plrGravity = wofTelemetry.Gravity;
+            if (wofTelemetry.SpaceGunUseTime >= 6) _spaceGunUseTime = wofTelemetry.SpaceGunUseTime;
+            if (wofTelemetry.SpaceGunDamage >= 10) _spaceGunDamage = wofTelemetry.SpaceGunDamage;
+            if (wofTelemetry.SpaceGunScale > 0.2f) _spaceGunScale = wofTelemetry.SpaceGunScale;
+        }
         if (_muzzleFlashTimer > 0f) _muzzleFlashTimer = MathF.Max(0f, _muzzleFlashTimer - dt);
         if (_shieldFlashTimer > 0f) _shieldFlashTimer = MathF.Max(0f, _shieldFlashTimer - dt);
         if (_rooftopShootHoldTimer > 0f) _rooftopShootHoldTimer = MathF.Max(0f, _rooftopShootHoldTimer - dt);
@@ -773,7 +798,8 @@ public sealed class WofOverlayController : IDisposable
                 if (_phaseTime - dt < 0.42)
                 {
                     _rooftopJumpYOffset = 0f;
-                    _rooftopJumpVelY = 0f;
+                    _rooftopVelYTml = 0f;
+                    _rooftopJumpTicks = 0f;
                 }
                 UpdateRooftopWalkAndShoot(dt, now, winR, ovX, ovY, curPt, lmbDown && !cursorOnTitleBar && !windowMovedThisFrame, queueCmd);
             }
@@ -849,9 +875,10 @@ public sealed class WofOverlayController : IDisposable
             _rooftopShooting = false;
             _rooftopShootHoldTimer = 0f;
             _rooftopMoveSpeedTml = 0f;
+            _rooftopVelXTml = 0f;
             _rooftopVelYTml = _phaseTime >= 0.72 && _phaseTime < 1.48 ? -4f : 0f;
             _rooftopJumpYOffset = 0f;
-            _rooftopJumpVelY = 0f;
+            _rooftopJumpTicks = 0f;
 
             // Update knocking-away real Firewall window physics if launched
             _firewall.UpdatePosition(mon.Left + _wofFrontX + 26f, workR.Top + (workR.Height - _firewall.Height) * 0.5f, dt, overlayHwnd);
@@ -1088,6 +1115,24 @@ public sealed class WofOverlayController : IDisposable
         _prevLmbDown = lmbDown;
     }
 
+    private static float WrapAngle(float a)
+    {
+        while (a > MathF.PI) a -= MathF.PI * 2f;
+        while (a < -MathF.PI) a += MathF.PI * 2f;
+        return a;
+    }
+
+    private Vector2 ComputeSpaceGunMuzzlePos(Vector2 footPos, int facing, float aimAngle, float pScale)
+    {
+        // Verified exact match to Main.DrawPlayerItemPos(1f, ItemID.SpaceGun) = (4f, 14f) & PlayerDrawLayers.DrawPlayer_27_HeldItem
+        // and scanned opaque nozzle pixels of 太空枪_Item0127.png (36x24, nozzle at x=35.5, y=9.5 -> -2.5px above center)!
+        Vector2 gunPivot = new(footPos.X - facing * 2f * pScale, footPos.Y - 19f * pScale);
+        Vector2 aimDir = new(MathF.Cos(aimAngle), MathF.Sin(aimAngle));
+        Vector2 gunUp = facing >= 0 ? new Vector2(aimDir.Y, -aimDir.X) : new Vector2(-aimDir.Y, aimDir.X);
+        float s = _spaceGunScale * pScale;
+        return gunPivot + aimDir * (39.5f * s) + gunUp * (2.5f * s);
+    }
+
     private void UpdateRooftopWalkAndShoot(
         float dt,
         double now,
@@ -1101,45 +1146,96 @@ public sealed class WofOverlayController : IDisposable
         bool leftDown = (Win32.GetAsyncKeyState(0x41) & 0x8000) != 0 || (Win32.GetAsyncKeyState(0x25) & 0x8000) != 0;  // A / Left
         bool rightDown = (Win32.GetAsyncKeyState(0x44) & 0x8000) != 0 || (Win32.GetAsyncKeyState(0x27) & 0x8000) != 0; // D / Right
         bool jumpDown = (Win32.GetAsyncKeyState(0x20) & 0x8000) != 0 || (Win32.GetAsyncKeyState(0x57) & 0x8000) != 0 || (Win32.GetAsyncKeyState(0x26) & 0x8000) != 0; // Space / W / Up
+        bool jumpPressed = jumpDown && !_prevJumpDown;
+        _prevJumpDown = jumpDown;
 
-        float moveSpeed = 240f * _lastGameScale;
-        float moveX = 0f;
-        if (leftDown) moveX -= 1f;
-        if (rightDown) moveX += 1f;
+        // 1. 100% authentic vanilla Terraria Player.HorizontalMovement() speed, boots acceleration & slowdown!
+        float tickDt = dt * 60f;
+        float maxRun = _plrMaxRunSpeed;
+        float accRun = _plrAccRunSpeed;
+        float runAccel = _plrRunAccel;
+        float runSlow = _plrRunSlowdown;
 
-        if (MathF.Abs(moveX) > 0.1f)
+        if (leftDown && !rightDown)
         {
-            _rooftopRelX = Math.Clamp(_rooftopRelX + moveX * moveSpeed * dt, 24f, Math.Max(48f, winR.Width - 24f));
-            _rooftopWalkCycle += dt * 11f;
-            _rooftopMoveSpeedTml = 4.6f;
+            if (_rooftopVelXTml > -maxRun)
+            {
+                if (_rooftopVelXTml > runSlow) _rooftopVelXTml -= runSlow * tickDt;
+                _rooftopVelXTml -= runAccel * tickDt;
+            }
+            else if (_rooftopVelXTml > -accRun)
+            {
+                _rooftopVelXTml -= runAccel * 0.25f * tickDt;
+                if (_rooftopVelXTml < -accRun) _rooftopVelXTml = -accRun;
+            }
+        }
+        else if (rightDown && !leftDown)
+        {
+            if (_rooftopVelXTml < maxRun)
+            {
+                if (_rooftopVelXTml < -runSlow) _rooftopVelXTml += runSlow * tickDt;
+                _rooftopVelXTml += runAccel * tickDt;
+            }
+            else if (_rooftopVelXTml < accRun)
+            {
+                _rooftopVelXTml += runAccel * 0.25f * tickDt;
+                if (_rooftopVelXTml > accRun) _rooftopVelXTml = accRun;
+            }
         }
         else
         {
-            _rooftopWalkCycle = 0f;
-            _rooftopMoveSpeedTml = 0f;
+            if (_rooftopVelXTml > runSlow * tickDt)
+                _rooftopVelXTml -= runSlow * tickDt;
+            else if (_rooftopVelXTml < -runSlow * tickDt)
+                _rooftopVelXTml += runSlow * tickDt;
+            else
+                _rooftopVelXTml = 0f;
         }
 
-        // Authentic vanilla jump & gravity right on top of the Win11 title bar!
-        if (jumpDown && _rooftopJumpYOffset >= -1f && _rooftopJumpVelY >= 0f)
+        float prevRelX = _rooftopRelX;
+        float minRelX = 16f * _lastGameScale;
+        float maxRelX = MathF.Max(minRelX + 16f, winR.Width - 16f * _lastGameScale);
+        _rooftopRelX = Math.Clamp(_rooftopRelX + _rooftopVelXTml * tickDt * _lastGameScale, minRelX, maxRelX);
+        if (MathF.Abs(_rooftopRelX - prevRelX) < 0.01f && ((leftDown && _rooftopRelX <= minRelX + 0.5f) || (rightDown && _rooftopRelX >= maxRelX - 0.5f)))
+            _rooftopVelXTml = 0f;
+        _rooftopMoveSpeedTml = MathF.Abs(_rooftopVelXTml);
+
+        // 2. 100% authentic vanilla Terraria Player.JumpMovement() variable-height jump & gravity!
+        bool grounded = _rooftopJumpYOffset >= -0.5f && _rooftopVelYTml >= 0f;
+        if (jumpPressed && grounded)
         {
-            _rooftopJumpVelY = -520f * _lastGameScale;
+            _rooftopJumpTicks = 15f;
+            _rooftopVelYTml = -_plrJumpSpeed;
         }
-        if (_rooftopJumpYOffset < 0f || _rooftopJumpVelY < 0f)
+        else if (jumpDown && _rooftopJumpTicks > 0f)
         {
-            _rooftopJumpVelY += 1550f * _lastGameScale * dt;
-            _rooftopJumpYOffset += _rooftopJumpVelY * dt;
+            _rooftopVelYTml = -_plrJumpSpeed;
+            _rooftopJumpTicks = MathF.Max(0f, _rooftopJumpTicks - tickDt);
+        }
+        else
+        {
+            _rooftopJumpTicks = 0f;
+            if (!grounded || _rooftopVelYTml < 0f)
+            {
+                _rooftopVelYTml = MathF.Min(10f, _rooftopVelYTml + _plrGravity * tickDt);
+            }
+        }
+
+        if (_rooftopJumpYOffset < 0f || _rooftopVelYTml < 0f)
+        {
+            _rooftopJumpYOffset += _rooftopVelYTml * tickDt * _lastGameScale;
             if (_rooftopJumpYOffset >= 0f)
             {
                 _rooftopJumpYOffset = 0f;
-                _rooftopJumpVelY = 0f;
+                _rooftopVelYTml = 0f;
+                _rooftopJumpTicks = 0f;
             }
         }
-        _rooftopVelYTml = (_rooftopJumpYOffset < -1f) ? (_rooftopJumpVelY / (60f * _lastGameScale)) : 0f;
 
         float winLeftOv = winR.Left - ovX;
         float winTopOv = winR.Top - ovY;
-        float playerOvX = winLeftOv + _rooftopRelX;
-        float shoulderOvY = winTopOv + _rooftopJumpYOffset - 22f * _lastGameScale;
+        Vector2 footPos = new(winLeftOv + _rooftopRelX, winTopOv + _rooftopJumpYOffset);
+        float pivotY = footPos.Y - 19f * _lastGameScale;
 
         if (Phase == WofPhase.BehindBackAttack)
         {
@@ -1148,50 +1244,58 @@ public sealed class WofOverlayController : IDisposable
         }
         else if (wantShoot)
         {
-            // Aim naturally toward the user's real desktop cursor (clamped smoothly to horizontal/diagonal combat angles)!
             float curOvX = curPt.X - ovX;
             float curOvY = curPt.Y - ovY;
-            float dx = curOvX - playerOvX;
-            float dy = curOvY - shoulderOvY;
-            if (MathF.Abs(dx) > 6f || MathF.Abs(dy) > 6f)
+            float dx = curOvX - footPos.X;
+            float dy = curOvY - pivotY;
+            if (MathF.Abs(dx) > 4f || MathF.Abs(dy) > 4f)
             {
                 _rooftopFacing = dx < 0f ? -1 : 1;
-                _rooftopAimAngle = MathF.Atan2(dy, dx);
+                float rawAngle = MathF.Atan2(dy, dx);
+                // Match exact [-1.35, +1.35] clamp used in WofBreakoutSystem so barrel & laser are 100% co-linear!
+                float aimLocal = _rooftopFacing >= 0 ? WrapAngle(rawAngle) : WrapAngle(rawAngle - MathF.PI);
+                aimLocal = Math.Clamp(aimLocal, -1.35f, 1.35f);
+                _rooftopAimAngle = _rooftopFacing >= 0 ? aimLocal : WrapAngle(aimLocal + MathF.PI);
             }
             else
             {
-                _rooftopFacing = _wofFrontX < playerOvX ? -1 : 1;
+                _rooftopFacing = _wofFrontX < footPos.X ? -1 : 1;
                 _rooftopAimAngle = _rooftopFacing < 0 ? MathF.PI : 0f;
             }
         }
-        else if (MathF.Abs(moveX) > 0.1f)
+        else if (leftDown && !rightDown)
         {
-            _rooftopFacing = moveX < 0f ? -1 : 1;
-            _rooftopAimAngle = _rooftopFacing < 0 ? MathF.PI : 0f;
+            _rooftopFacing = -1;
+            _rooftopAimAngle = MathF.PI;
         }
-        else
+        else if (rightDown && !leftDown)
         {
-            _rooftopFacing = _wofFrontX < playerOvX ? -1 : 1;
+            _rooftopFacing = 1;
+            _rooftopAimAngle = 0f;
+        }
+        else if (_rooftopShootHoldTimer <= 0f)
+        {
+            _rooftopFacing = _wofFrontX < footPos.X ? -1 : 1;
             _rooftopAimAngle = _rooftopFacing < 0 ? MathF.PI : 0f;
         }
 
         if (wantShoot)
         {
-            _rooftopShootHoldTimer = 0.28f;
+            double shotInterval = Math.Clamp(_spaceGunUseTime / 60.0, 0.14, 0.40);
+            _rooftopShootHoldTimer = (float)(shotInterval + 0.05);
             if (now >= _nextShotAt)
             {
-                // Authentic vanilla Space Gun (太空枪) rapid laser cadence (~14-16 ticks) & straight Green Laser beam!
-                _nextShotAt = now + 0.23;
-                _gunRecoil = 2.5f;
-                _muzzleFlashTimer = 0.065f;
+                _nextShotAt = now + shotInterval;
+                _muzzleFlashTimer = 0.06f;
 
                 Vector2 aimDir = new(MathF.Cos(_rooftopAimAngle), MathF.Sin(_rooftopAimAngle));
-                Vector2 muzzlePos = new Vector2(playerOvX, shoulderOvY) + aimDir * (22f * _lastGameScale);
+                Vector2 muzzlePos = ComputeSpaceGunMuzzlePos(footPos, _rooftopFacing, _rooftopAimAngle, _lastGameScale);
 
                 _bullets.Add(new DesktopBullet
                 {
-                    Pos = muzzlePos,
-                    Vel = aimDir * (1780f * _lastGameScale),
+                    Origin = muzzlePos,
+                    Pos = muzzlePos + aimDir * (14f * _lastGameScale), // Emerges cleanly out of exact Space Gun nozzle!
+                    Vel = aimDir * (1800f * _lastGameScale),           // Exact vanilla GreenLaser speed (10 * 3 * 60 px/s)
                     Life = 1.6f,
                     Bounced = false
                 });
@@ -1231,7 +1335,8 @@ public sealed class WofOverlayController : IDisposable
                 && b.Pos.Y >= fwTopOv - 8f && b.Pos.Y <= fwBottomOv + 8f)
             {
                 b.Bounced = true;
-                b.Pos.X = fwRightOv + 12f;
+                b.Pos.X = fwRightOv + 10f;
+                b.Origin = b.Pos;
                 b.Vel.X = MathF.Abs(b.Vel.X) * 0.65f;
                 b.Vel.Y = ((float)_rng.NextDouble() - 0.5f) * 850f - 180f;
                 b.Life = MathF.Min(b.Life, 0.35f);
@@ -1254,7 +1359,9 @@ public sealed class WofOverlayController : IDisposable
                 _bullets.RemoveAt(i);
                 _bossHitsCount++;
                 bool crit = Phase == WofPhase.BehindBackAttack || _rng.Next(4) == 0;
-                int dmg = crit ? _rng.Next(48, 66) : _rng.Next(22, 33);
+                int baseDmg = Math.Max(12, _spaceGunDamage);
+                int varied = (int)MathF.Round(baseDmg * (0.85f + (float)_rng.NextDouble() * 0.30f));
+                int dmg = crit ? varied * 2 : varied;
 
                 spawnBurst(b.Pos.X, b.Pos.Y, crit ? 12 : 8, "blood");
                 spawnBurst(b.Pos.X, b.Pos.Y, crit ? 10 : 6, "laser");
@@ -1427,33 +1534,35 @@ public sealed class WofOverlayController : IDisposable
             DrawRooftopPlayer(footPos, pScale);
         }
 
-        // 7. Authentic vanilla Space Gun Green Laser beams (ProjectileID.GreenLaser, scale 1.4x) across the desktop!
+        // 7. Authentic vanilla Space Gun Green Laser beams (ProjectileID.GreenLaser, scale 1.4x) clipped cleanly at muzzle!
         foreach (var b in _bullets)
         {
             Vector2 dir = b.Vel.LengthSquared() > 1f ? Vector2.Normalize(b.Vel) : new Vector2(-1, 0);
-            float beamLen = 42f * 1.4f * pScale;
-            Vector2 tail = b.Pos - dir * beamLen;
+            float fullBeamLen = 42f * 1.4f * pScale;
+            float distFromOrigin = Vector2.Distance(b.Pos, b.Origin);
+            float visLen = MathF.Min(fullBeamLen, MathF.Max(6f * pScale, distFromOrigin));
+            float frac = Math.Clamp(visLen / fullBeamLen, 0.08f, 1f);
+            Vector2 tail = b.Pos - dir * visLen;
 
             // Soft neon-green laser halo behind the crisp vanilla 2x42 GreenLaser sprite
             Color glowCol = b.Bounced ? new Color(110, 255, 210, 120) : new Color(65, 255, 65, 115);
-            Raylib.DrawLineEx(tail, b.Pos, 8.5f * pScale, glowCol);
+            Raylib.DrawLineEx(tail, b.Pos, 8.0f * pScale, glowCol);
 
             if (_greenLaserLoaded)
             {
                 float lw = _texGreenLaser.Width * 1.4f * pScale;
-                float lh = _texGreenLaser.Height * 1.4f * pScale;
                 // Vanilla Proj_20 has bright yellow-lime tip at top (Y=0) and fades toward bottom (Y=42) -> rotate by atan2 + 90 deg!
                 float rotDeg = MathF.Atan2(dir.Y, dir.X) * (180f / MathF.PI) + 90f;
-                var src = new Rectangle(0, 0, _texGreenLaser.Width, _texGreenLaser.Height);
-                var dst = new Rectangle(b.Pos.X, b.Pos.Y, lw, lh);
-                var origin = new Vector2(lw * 0.5f, 0f); // Tip anchored at b.Pos, tail trails cleanly behind!
+                var src = new Rectangle(0, 0, _texGreenLaser.Width, _texGreenLaser.Height * frac);
+                var dst = new Rectangle(b.Pos.X, b.Pos.Y, lw, visLen);
+                var origin = new Vector2(lw * 0.5f, 0f); // Tip anchored at b.Pos, tail clipped strictly at b.Origin!
                 Color tint = b.Bounced ? new Color(180, 255, 235, 255) : Color.White;
                 Raylib.DrawTexturePro(_texGreenLaser, src, dst, origin, rotDeg, tint);
             }
             else
             {
                 Raylib.DrawLineEx(tail, b.Pos, 3.5f * pScale, new Color(95, 255, 65, 255));
-                Raylib.DrawLineEx(b.Pos - dir * (beamLen * 0.35f), b.Pos, 2.2f * pScale, new Color(225, 255, 130, 255));
+                Raylib.DrawLineEx(b.Pos - dir * (visLen * 0.35f), b.Pos, 2.2f * pScale, new Color(225, 255, 130, 255));
             }
         }
 
@@ -1509,14 +1618,12 @@ public sealed class WofOverlayController : IDisposable
             Raylib.DrawTexturePro(_texPlayerWalk, src, dst, origin, 0f, Color.White);
         }
 
-        // Crisp neon-green Space Gun laser muzzle flash right at the barrel tip only on fire frames
+        // Crisp neon-green Space Gun laser muzzle flash right at the exact black nozzle pixel only on fire frames
         if (_muzzleFlashTimer > 0f && Phase != WofPhase.DunkBackInWindow)
         {
-            Vector2 shoulder = new(footPos.X, footPos.Y - 22f * pScale);
-            Vector2 aimDir = new(MathF.Cos(_rooftopAimAngle), MathF.Sin(_rooftopAimAngle));
-            Vector2 muzzle = shoulder + aimDir * (22f * pScale);
-            Raylib.DrawCircleV(muzzle, 7.5f * pScale, new Color(80, 255, 75, 220));
-            Raylib.DrawCircleV(muzzle, 3.8f * pScale, new Color(230, 255, 185, 255));
+            Vector2 muzzle = ComputeSpaceGunMuzzlePos(footPos, _rooftopFacing, _rooftopAimAngle, pScale);
+            Raylib.DrawCircleV(muzzle, 6.5f * pScale, new Color(80, 255, 75, 215));
+            Raylib.DrawCircleV(muzzle, 3.2f * pScale, new Color(230, 255, 185, 255));
         }
     }
 

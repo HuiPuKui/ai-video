@@ -363,6 +363,28 @@ namespace TerrariaChaosLab.Systems
             }
         }
 
+        // Returns the player's actual Space Gun (respecting prefix/scale/damage) or a vanilla Space Gun fallback
+        public static Item GetSpaceGunItem(Player player)
+        {
+            if (player != null && player.active)
+            {
+                if (player.HeldItem != null && player.HeldItem.type == ItemID.SpaceGun)
+                    return player.HeldItem;
+                for (int i = 0; i < 10 && i < player.inventory.Length; i++)
+                {
+                    if (player.inventory[i] != null && player.inventory[i].type == ItemID.SpaceGun)
+                        return player.inventory[i];
+                }
+            }
+
+            if (_cachedSpaceGunItem == null || _cachedSpaceGunItem.type != ItemID.SpaceGun)
+            {
+                _cachedSpaceGunItem = new Item();
+                _cachedSpaceGunItem.SetDefaults(ItemID.SpaceGun);
+            }
+            return _cachedSpaceGunItem;
+        }
+
         private static void CaptureLivePlayerFrame(Player p, bool savePngFallback)
         {
             GraphicsDevice gd = Main.graphics?.GraphicsDevice;
@@ -437,15 +459,7 @@ namespace TerrariaChaosLab.Systems
                 Item held = p.HeldItem;
                 if (WofRooftopActive && WofRooftopShooting)
                 {
-                    if (held == null || held.type != ItemID.SpaceGun)
-                    {
-                        if (_cachedSpaceGunItem == null || _cachedSpaceGunItem.type != ItemID.SpaceGun)
-                        {
-                            _cachedSpaceGunItem = new Item();
-                            _cachedSpaceGunItem.SetDefaults(ItemID.SpaceGun);
-                        }
-                        held = _cachedSpaceGunItem;
-                    }
+                    held = GetSpaceGunItem(p);
                     Main.instance.LoadItem(ItemID.SpaceGun);
                     p.lastVisualizedSelectedItem = held;
 
@@ -727,13 +741,16 @@ namespace TerrariaChaosLab.Systems
                     return true;
 
                 case "WOF_ROOFTOP_SHOT_SFX":
-                    // 100% authentic vanilla Space Gun laser sound (SoundID.Item12)!
-                    SoundEngine.PlaySound(SoundID.Item12 with { Volume = 0.80f, Pitch = Main.rand.NextFloat(-0.04f, 0.06f) }, player.Center);
+                {
+                    // 100% bit-identical vanilla Space Gun UseSound (SoundID.Item157 in Terraria 1.4.4, zero custom pitch override)!
+                    Item sg = GetSpaceGunItem(player);
+                    SoundEngine.PlaySound(sg.UseSound ?? SoundID.Item157, player.Center);
                     return true;
+                }
 
                 case "WOF_BOSS_HIT":
                 {
-                    int dmg = pkt.ThrowFileDamage > 0 ? pkt.ThrowFileDamage : 42;
+                    int dmg = pkt.ThrowFileDamage > 0 ? pkt.ThrowFileDamage : 22;
                     int wofIdx = FindWallOfFlesh();
                     if (wofIdx != -1)
                     {
@@ -745,7 +762,9 @@ namespace TerrariaChaosLab.Systems
                 }
 
                 case "WOF_SHIELD_CLANG_SFX":
-                    SoundEngine.PlaySound(SoundID.NPCHit4 with { Volume = 0.88f, Pitch = Main.rand.NextFloat(0.18f, 0.42f) }, player.Center);
+                    // Authentic GreenLaser wall-deflect sound (SoundID.Item10) + crisp metallic shield tint
+                    SoundEngine.PlaySound(SoundID.Item10, player.Center);
+                    SoundEngine.PlaySound(SoundID.NPCHit4 with { Volume = 0.45f, Pitch = Main.rand.NextFloat(0.20f, 0.40f) }, player.Center);
                     return true;
 
                 case "WOF_TONGUE_SFX":

@@ -1308,6 +1308,19 @@ namespace TerrariaChaosLab.Systems
                     pkt.Wof.GunSpriteExported = WofBreakoutSystem.GunSpriteExported;
                     pkt.Wof.GunName = WofBreakoutSystem.ExportedGunName;
                     pkt.Wof.RevengeState = GuideSacrificeSystem.RevengeState.ToString();
+                    if (player != null && player.active)
+                    {
+                        pkt.Wof.MaxRunSpeed = MathF.Max(1.5f, player.maxRunSpeed);
+                        pkt.Wof.AccRunSpeed = MathF.Max(pkt.Wof.MaxRunSpeed, player.accRunSpeed);
+                        pkt.Wof.RunAccel = MathF.Max(0.05f, player.runAcceleration);
+                        pkt.Wof.RunSlowdown = MathF.Max(0.05f, player.runSlowdown);
+                        pkt.Wof.JumpSpeed = MathF.Max(3.5f, Player.jumpSpeed + player.jumpSpeedBoost);
+                        pkt.Wof.Gravity = player.gravity > 0.05f ? player.gravity : Player.defaultGravity;
+                        Item sg = WofBreakoutSystem.GetSpaceGunItem(player);
+                        pkt.Wof.SpaceGunUseTime = Math.Max(6, sg.useTime > 0 ? sg.useTime : 17);
+                        pkt.Wof.SpaceGunDamage = Math.Max(10, player.GetWeaponDamage(sg));
+                        pkt.Wof.SpaceGunScale = sg.scale > 0.2f ? sg.scale : 1.0f;
+                    }
 
                     // Top-right UI Heart & Mana Star viewport coords for DesktopOverlay
                     pkt.HeartSlots = ResourceUiOverlay.BuildHeartDtos();

@@ -138,6 +138,16 @@ public class WofDto
     public bool GunSpriteExported { get; set; }
     public string GunName { get; set; } = "";
     public string RevengeState { get; set; } = "None";
+
+    public float MaxRunSpeed { get; set; } = 3.0f;
+    public float AccRunSpeed { get; set; } = 6.0f;
+    public float RunAccel { get; set; } = 0.10f;
+    public float RunSlowdown { get; set; } = 0.20f;
+    public float JumpSpeed { get; set; } = 5.01f;
+    public float Gravity { get; set; } = 0.40f;
+    public int SpaceGunUseTime { get; set; } = 17;
+    public int SpaceGunDamage { get; set; } = 22;
+    public float SpaceGunScale { get; set; } = 1.0f;
 }
 
 public class TmlToOverlayPacket
