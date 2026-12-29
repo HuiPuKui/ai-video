@@ -45,6 +45,24 @@ namespace TerrariaChaosLab.Systems
             return base.CanUseItem(item);
         }
 
+        public override void SetControls()
+        {
+            if (Player.whoAmI != Main.myPlayer) return;
+
+            if (GuideSacrificeSystem.IsRevengeControllingPlayer && !Player.dead)
+            {
+                Player.controlLeft = false;
+                Player.controlRight = false;
+                Player.controlUp = false;
+                Player.controlJump = false;
+                Player.controlHook = false;
+                Player.controlMount = false;
+                Player.controlUseItem = false;
+                // Drop cleanly through Hellbridge platforms straight into real lava when the Guide throws you!
+                Player.controlDown = GuideSacrificeSystem.IsRevengePlayerThrown;
+            }
+        }
+
         public override void PostUpdate()
         {
             if (Player.whoAmI == Main.myPlayer)

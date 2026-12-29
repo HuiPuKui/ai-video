@@ -79,6 +79,13 @@ namespace TerrariaChaosLab.Systems
         private static bool _revengeHasLavaTarget;
         private static float _revengePlayerSpin;
         private static int _revengeHoldLavaTicks;
+        private static int _revengeGuideThrowArmTicks;
+        private static readonly int[] PlayerKickLegFrames = { 5, 8, 12, 16, 19, 10 };
+
+        public static bool IsRevengePlayerThrown => RevengeState == GuideRevengeState.PlayerThrown;
+        public static bool IsRevengeStruggling =>
+            RevengeState == GuideRevengeState.HoistingCarry || RevengeState == GuideRevengeState.PlayerThrown;
+        public static int RevengeGuideThrowArmTicks => _revengeGuideThrowArmTicks;
 
         // Internal physics & choreography trackers
         private static float _pendulumVel;
@@ -115,16 +122,58 @@ namespace TerrariaChaosLab.Systems
             KeyGuideGrabThrow = KeybindLoader.RegisterKeybind(Mod, "GuideGrabThrow", "G");
             KeyGuideReset = KeybindLoader.RegisterKeybind(Mod, "GuideReset", "H");
             KeyGuideRevenge = KeybindLoader.RegisterKeybind(Mod, "GuideRevengeTrigger", "J");
+
+            On_Player.PlayerFrame += Hook_PlayerFrameStruggle;
         }
 
         public override void Unload()
         {
+            if (!Main.dedServ)
+                On_Player.PlayerFrame -= Hook_PlayerFrameStruggle;
             TexGuideStruggle = null;
             TexGuidePanicBubble = null;
             KeyGuideGrabThrow = null;
             KeyGuideReset = null;
             KeyGuideRevenge = null;
             ResetRuntime();
+        }
+
+        /// <summary>
+        /// Drives authentic vanilla Terraria frantic bicycle-kicking legs &amp; wildly flailing composite arms
+        /// on the REAL local player while hoisted aloft and thrown into lava by the vengeful Guide!
+        /// Runs immediately after vanilla Player.PlayerFrame() so PlayerDrawSet.BoringSetup renders our exact struggle pose.
+        /// </summary>
+        private static void Hook_PlayerFrameStruggle(On_Player.orig_PlayerFrame orig, Player self)
+        {
+            orig(self);
+
+            if (self == null || !self.active || self.dead || self.whoAmI != Main.myPlayer)
+                return;
+
+            if (!IsRevengeStruggling)
+                return;
+
+            int tick = _revengeTicks;
+            int dir = self.direction != 0 ? self.direction : 1;
+
+            // 1. Frantic mid-air kicking legs (cycles wide Terraria stride & jump frames at ~20 fps!)
+            int kickPeriod = RevengeState == GuideRevengeState.PlayerThrown ? 2 : 3;
+            int legIdx = PlayerKickLegFrames[(tick / kickPeriod) % PlayerKickLegFrames.Length];
+            self.legFrame = new Rectangle(0, legIdx * 56, 40, 56);
+
+            // 2. Wild panic flailing of BOTH arms using native Terraria 1.4.4 CompositeArm!
+            float speed = RevengeState == GuideRevengeState.PlayerThrown ? 0.72f : 0.56f;
+            float waveA = MathF.Sin(tick * speed);
+            float waveB = MathF.Sin(tick * speed + 1.9f);
+
+            // Base angle raised overhead/outward (-dir * ~2.25 rad) + frantic ±0.85 rad flailing!
+            float frontRot = -dir * (2.15f + waveA * 0.85f);
+            float backRot = -dir * (2.05f - waveB * 0.88f);
+            var frontStretch = waveA > 0.15f ? Player.CompositeArmStretchAmount.Full : Player.CompositeArmStretchAmount.ThreeQuarters;
+            var backStretch = waveB > 0.15f ? Player.CompositeArmStretchAmount.Full : Player.CompositeArmStretchAmount.ThreeQuarters;
+
+            self.SetCompositeArmFront(true, frontStretch, frontRot);
+            self.SetCompositeArmBack(true, backStretch, backRot);
         }
 
         public override void OnWorldUnload()
@@ -158,6 +207,7 @@ namespace TerrariaChaosLab.Systems
             _revengeTicks = 0;
             _revengeHasLavaTarget = false;
             _revengeHoldLavaTicks = 0;
+            _revengeGuideThrowArmTicks = 0;
         }
 
         public static void ArmGuideRevengeOnRespawn()
@@ -248,7 +298,7 @@ namespace TerrariaChaosLab.Systems
                 {
                     int ty = Math.Clamp(baseTy + dy, 10, Main.maxTilesY - 10);
                     Tile t = Framing.GetTileSafely(tx, ty);
-                    if (t.LiquidType == 1 /* LiquidID.Lava */ && t.LiquidAmount >= 64)
+                    if (t.LiquidType == LiquidID.Lava && t.LiquidAmount >= 64)
                     {
                         int dist = Math.Abs(dx);
                         if (dist < bestDist)
@@ -296,6 +346,7 @@ namespace TerrariaChaosLab.Systems
             if (player == null || !player.active) return;
 
             if (_grabCooldownTicks > 0) _grabCooldownTicks--;
+            if (_revengeGuideThrowArmTicks > 0) _revengeGuideThrowArmTicks--;
 
             // Delayed dramatic WoF summon beat right after Guide burns in real lava!
             if (_pendingWofTicks > 0)
@@ -860,9 +911,11 @@ namespace TerrariaChaosLab.Systems
                     _revengeHoldLavaTicks++;
                 }
 
-                // Natural gentle pendulum swing of the REAL vanilla player hoisted aloft!
-                RevengePendulumAngle = MathF.Sin(_revengeTicks * 0.28f) * 0.20f + guide.velocity.X * -0.04f;
-                Vector2 hoistPos = guide.Center + new Vector2(guide.direction * 22f, -34f);
+                // Frantic squirming pendulum swing of the REAL player hoisted aloft by their collar!
+                float squirm = MathF.Sin(_revengeTicks * 0.46f) * 0.17f + MathF.Sin(_revengeTicks * 0.89f) * 0.09f;
+                RevengePendulumAngle = MathHelper.Clamp(squirm + guide.velocity.X * -0.055f, -0.46f, 0.46f);
+                Vector2 squirmJitter = new Vector2(MathF.Sin(_revengeTicks * 0.65f) * 1.6f, MathF.Cos(_revengeTicks * 0.82f) * 1.5f);
+                Vector2 hoistPos = guide.Center + new Vector2(guide.direction * 20f, -34f) + squirmJitter;
                 player.Center = hoistPos;
                 player.velocity = Vector2.Zero;
                 player.direction = -guide.direction;
@@ -871,27 +924,46 @@ namespace TerrariaChaosLab.Systems
                 player.fallStart = (int)(player.position.Y / 16f);
                 player.itemAnimation = 0;
 
-                if (_revengeTicks % 10 == 0)
+                // Animate Guide's walking legs smoothly while marching the struggling player toward lava!
+                if (MathF.Abs(guide.velocity.X) > 0.4f)
+                    guide.frameCounter += 0.28;
+
+                // Frantic flying panic sweat droplets!
+                if (_revengeTicks % 6 == 0)
                 {
-                    int d = Dust.NewDust(player.TopLeft, player.width, 8, DustID.Water, guide.direction * Main.rand.NextFloat(0.8f, 2.2f), Main.rand.NextFloat(-2.2f, -0.8f), 80, new Color(120, 220, 255), 0.8f);
+                    int d = Dust.NewDust(player.TopLeft, player.width, 8, DustID.Water, guide.direction * Main.rand.NextFloat(1.0f, 2.6f), Main.rand.NextFloat(-2.6f, -1.0f), 80, new Color(120, 220, 255), 0.85f);
                     Main.dust[d].noGravity = false;
                 }
 
-                if (_revengeTicks == 18)
+                if (_revengeTicks == 16)
                 {
                     CombatText.NewText(new Rectangle((int)player.Center.X - 30, (int)player.Top.Y - 34, 60, 20), new Color(255, 195, 95), "别扔我!!", dramatic: true);
+                    SoundEngine.PlaySound(SoundID.NPCHit1 with { Volume = 0.45f, Pitch = 0.45f }, player.Center);
+                }
+                else if (_revengeTicks == 56)
+                {
+                    CombatText.NewText(new Rectangle((int)player.Center.X - 36, (int)player.Top.Y - 36, 72, 20), new Color(255, 220, 110), "放我下来!!", dramatic: false);
+                    SoundEngine.PlaySound(SoundID.NPCHit1 with { Volume = 0.40f, Pitch = 0.55f }, player.Center);
                 }
 
-                // Dramatic 0.45s pause at the lava edge -> YEET REAL PLAYER INTO REAL LAVA!
-                if (_revengeHoldLavaTicks >= 27)
+                // Hold struggling aloft at the lava edge for ~0.75s so viewers clearly see the kicking struggle, then HURL DOWN into lava!
+                if (_revengeHoldLavaTicks >= 42)
                 {
                     RevengeState = GuideRevengeState.PlayerThrown;
                     _revengeTicks = 0;
-                    _revengePlayerSpin = guide.direction * 0.28f;
-                    player.velocity = new Vector2(guide.direction * 7.2f, -3.2f);
+                    _revengeGuideThrowArmTicks = 20;
+                    _revengePlayerSpin = guide.direction * 0.30f;
+                    // Decisive forward-downward toss straight into the real lava pool!
+                    player.velocity = new Vector2(guide.direction * 6.8f, 1.4f);
                     SoundEngine.PlaySound(SoundID.Item1 with { Volume = 1.0f, Pitch = -0.25f }, guide.Center);
                     SoundEngine.PlaySound(SoundID.NPCHit1 with { Volume = 0.85f, Pitch = 0.45f }, player.Center);
-                    CombatText.NewText(player.Hitbox, new Color(255, 95, 70), "啊啊啊——!!", dramatic: true);
+                    CombatText.NewText(player.Hitbox, new Color(255, 95, 70), "啊啊啊啊——!!", dramatic: true);
+
+                    for (int i = 0; i < 10; i++)
+                    {
+                        int d = Dust.NewDust(player.Center - new Vector2(8, 8), 16, 16, DustID.Cloud, guide.direction * Main.rand.NextFloat(1.5f, 4.0f), Main.rand.NextFloat(-1.0f, 2.5f), 80, default, 1.05f);
+                        Main.dust[d].noGravity = true;
+                    }
                 }
                 return;
             }
@@ -901,6 +973,13 @@ namespace TerrariaChaosLab.Systems
                 guide.velocity.X *= 0.8f;
                 player.fullRotation += _revengePlayerSpin;
                 player.fullRotationOrigin = new Vector2(player.width * 0.5f, player.height * 0.5f);
+
+                // Panic sweat/air trail while tumbling down into the lava!
+                if (_revengeTicks % 3 == 0)
+                {
+                    int d = Dust.NewDust(player.position, player.width, player.height, DustID.Water, -player.velocity.X * 0.2f, -player.velocity.Y * 0.2f, 90, new Color(130, 220, 255), 0.78f);
+                    Main.dust[d].noGravity = true;
+                }
 
                 bool hitLava = player.lavaWet || Collision.LavaCollision(player.position, player.width, player.height);
                 if (hitLava || _revengeTicks >= 95)
