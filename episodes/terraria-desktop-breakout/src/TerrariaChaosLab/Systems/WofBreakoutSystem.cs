@@ -88,17 +88,36 @@ namespace TerrariaChaosLab.Systems
         {
             if (Main.dedServ) return;
             On_Main.DoDraw += Hook_DoDrawCapturePlayerSnapshot;
+            On_PlayerDrawLayers.DrawPlayer_27_HeldItem += Hook_BrightenCapturedHeldItem;
         }
 
         public override void Unload()
         {
             if (!Main.dedServ)
+            {
                 On_Main.DoDraw -= Hook_DoDrawCapturePlayerSnapshot;
+                On_PlayerDrawLayers.DrawPlayer_27_HeldItem -= Hook_BrightenCapturedHeldItem;
+            }
             DisposeLiveCaptureResources();
             ClearOverlayControlFlags();
             GuideSacrificedFlag = false;
             _cameraLockActive = false;
             _requestPlayerSnapshot = false;
+        }
+
+        private static void Hook_BrightenCapturedHeldItem(On_PlayerDrawLayers.orig_DrawPlayer_27_HeldItem orig, ref PlayerDrawSet drawinfo)
+        {
+            int beforeCount = drawinfo.DrawDataCache?.Count ?? 0;
+            orig(ref drawinfo);
+            if (IsCapturingLivePlayer && drawinfo.DrawDataCache != null)
+            {
+                for (int i = beforeCount; i < drawinfo.DrawDataCache.Count; i++)
+                {
+                    DrawData dd = drawinfo.DrawDataCache[i];
+                    dd.color = Color.White;
+                    drawinfo.DrawDataCache[i] = dd;
+                }
+            }
         }
 
         public override void OnWorldUnload()
@@ -476,8 +495,8 @@ namespace TerrariaChaosLab.Systems
                     p.itemRotation = aimLocal;
 
                     Rectangle itemBox = Item.GetDrawHitbox(ItemID.SpaceGun, p);
-                    p.itemLocation.X = p.position.X + p.width * 0.5f - itemBox.Width * 0.5f - facing * 2f;
-                    p.itemLocation.Y = p.MountedCenter.Y - itemBox.Height * 0.5f;
+                    // Call tModLoader 1.4.4's exact native ItemCheck_ApplyUseStyle (no -Width/2 offset!) so Space Gun sits 100% identically in the player's hand!
+                    p.ItemCheck_ApplyUseStyle(0f, held, itemBox);
                 }
                 else
                 {

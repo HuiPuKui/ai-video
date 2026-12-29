@@ -1294,7 +1294,7 @@ public sealed class WofOverlayController : IDisposable
                 _bullets.Add(new DesktopBullet
                 {
                     Origin = muzzlePos,
-                    Pos = muzzlePos + aimDir * (14f * _lastGameScale), // Emerges cleanly out of exact Space Gun nozzle!
+                    Pos = muzzlePos + aimDir * (10f * _lastGameScale), // Plain straight beam emerging cleanly out of Space Gun nozzle!
                     Vel = aimDir * (1800f * _lastGameScale),           // Exact vanilla GreenLaser speed (10 * 3 * 60 px/s)
                     Life = 1.6f,
                     Bounced = false
@@ -1534,19 +1534,15 @@ public sealed class WofOverlayController : IDisposable
             DrawRooftopPlayer(footPos, pScale);
         }
 
-        // 7. Authentic vanilla Space Gun Green Laser beams (ProjectileID.GreenLaser, scale 1.4x) clipped cleanly at muzzle!
+        // 7. Plain, crisp, authentic vanilla Space Gun Green Laser beams (ProjectileID.GreenLaser, scale 1.4x) straight out of the nozzle — NO round dot, NO thick fuzzy halo!
         foreach (var b in _bullets)
         {
             Vector2 dir = b.Vel.LengthSquared() > 1f ? Vector2.Normalize(b.Vel) : new Vector2(-1, 0);
             float fullBeamLen = 42f * 1.4f * pScale;
             float distFromOrigin = Vector2.Distance(b.Pos, b.Origin);
-            float visLen = MathF.Min(fullBeamLen, MathF.Max(6f * pScale, distFromOrigin));
-            float frac = Math.Clamp(visLen / fullBeamLen, 0.08f, 1f);
+            float visLen = MathF.Min(fullBeamLen, MathF.Max(4f * pScale, distFromOrigin));
+            float frac = Math.Clamp(visLen / fullBeamLen, 0.06f, 1f);
             Vector2 tail = b.Pos - dir * visLen;
-
-            // Soft neon-green laser halo behind the crisp vanilla 2x42 GreenLaser sprite
-            Color glowCol = b.Bounced ? new Color(110, 255, 210, 120) : new Color(65, 255, 65, 115);
-            Raylib.DrawLineEx(tail, b.Pos, 8.0f * pScale, glowCol);
 
             if (_greenLaserLoaded)
             {
@@ -1555,14 +1551,13 @@ public sealed class WofOverlayController : IDisposable
                 float rotDeg = MathF.Atan2(dir.Y, dir.X) * (180f / MathF.PI) + 90f;
                 var src = new Rectangle(0, 0, _texGreenLaser.Width, _texGreenLaser.Height * frac);
                 var dst = new Rectangle(b.Pos.X, b.Pos.Y, lw, visLen);
-                var origin = new Vector2(lw * 0.5f, 0f); // Tip anchored at b.Pos, tail clipped strictly at b.Origin!
+                var origin = new Vector2(lw * 0.5f, 0f); // Tip anchored at b.Pos, tail clipped strictly at muzzle (b.Origin)!
                 Color tint = b.Bounced ? new Color(180, 255, 235, 255) : Color.White;
                 Raylib.DrawTexturePro(_texGreenLaser, src, dst, origin, rotDeg, tint);
             }
             else
             {
-                Raylib.DrawLineEx(tail, b.Pos, 3.5f * pScale, new Color(95, 255, 65, 255));
-                Raylib.DrawLineEx(b.Pos - dir * (visLen * 0.35f), b.Pos, 2.2f * pScale, new Color(225, 255, 130, 255));
+                Raylib.DrawLineEx(tail, b.Pos, 2.8f * pScale, new Color(95, 255, 65, 255));
             }
         }
 
@@ -1618,13 +1613,7 @@ public sealed class WofOverlayController : IDisposable
             Raylib.DrawTexturePro(_texPlayerWalk, src, dst, origin, 0f, Color.White);
         }
 
-        // Crisp neon-green Space Gun laser muzzle flash right at the exact black nozzle pixel only on fire frames
-        if (_muzzleFlashTimer > 0f && Phase != WofPhase.DunkBackInWindow)
-        {
-            Vector2 muzzle = ComputeSpaceGunMuzzlePos(footPos, _rooftopFacing, _rooftopAimAngle, pScale);
-            Raylib.DrawCircleV(muzzle, 6.5f * pScale, new Color(80, 255, 75, 215));
-            Raylib.DrawCircleV(muzzle, 3.2f * pScale, new Color(230, 255, 185, 255));
-        }
+        // Vanilla Space Gun fires a plain straight green laser beam with NO round muzzle-flash dot!
     }
 
     private static void DrawChainRope(Texture2D chainTex, Vector2 a, Vector2 b, float scale, Color tint)
