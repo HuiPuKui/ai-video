@@ -53,7 +53,7 @@ public sealed class WofOverlayController : IDisposable
     private Texture2D _texEye;
     private Texture2D _texHungry;
     private Texture2D _texChain;
-    private Texture2D _texMinishark;
+    private Texture2D _texGreenLaser;
     private Texture2D _texHeldGun;
     private Texture2D _texPlayerWalk;
 
@@ -65,7 +65,7 @@ public sealed class WofOverlayController : IDisposable
     public bool TexturesLoaded { get; private set; }
     private bool _playerTexLoaded;
     private bool _gunTexLoaded;
-    private bool _minisharkLoaded;
+    private bool _greenLaserLoaded;
     private bool _chainTexLoaded;
     private bool _loadedFromRepoFallback;
 
@@ -278,22 +278,22 @@ public sealed class WofOverlayController : IDisposable
             }
         }
 
-        string pMini = Path.Combine(_sharedAssetDir, "wof_minishark.png");
-        if (!_minisharkLoaded && File.Exists(pMini))
+        string pLaser = Path.Combine(_sharedAssetDir, "wof_green_laser.png");
+        if (!_greenLaserLoaded && File.Exists(pLaser))
         {
-            _texMinishark = LoadPointTex(pMini);
-            _minisharkLoaded = _texMinishark.Id != 0;
+            _texGreenLaser = LoadPointTex(pLaser);
+            _greenLaserLoaded = _texGreenLaser.Id != 0;
         }
-        if (!_minisharkLoaded)
+        if (!_greenLaserLoaded)
         {
             string? repoRoot = FindRepoSpritePackDir();
             if (!string.IsNullOrEmpty(repoRoot))
             {
-                string fbMini = Path.Combine(repoRoot, "05_武器与物品", "06_盔甲饰品与时装", "迷你鲨_Item0098.png");
-                if (File.Exists(fbMini))
+                string fbLaser = Path.Combine(repoRoot, "06_弹幕与特效", "02_单帧弹幕与投射物", "绿激光_Proj0020.png");
+                if (File.Exists(fbLaser))
                 {
-                    _texMinishark = LoadPointTex(fbMini);
-                    _minisharkLoaded = _texMinishark.Id != 0;
+                    _texGreenLaser = LoadPointTex(fbLaser);
+                    _greenLaserLoaded = _texGreenLaser.Id != 0;
                 }
             }
         }
@@ -666,8 +666,8 @@ public sealed class WofOverlayController : IDisposable
         }
         else if (ev.Kind == "wof_left_bounce")
         {
-            spawnBurst(winR.Left - mon.Left + 6f, overlayPos.Y, 12, "glass");
-            spawnBurst(winR.Left - mon.Left + 10f, overlayPos.Y, 10, "purple");
+            spawnBurst(winR.Left - mon.Left + 6f, overlayPos.Y, 12, "laser");
+            spawnBurst(winR.Left - mon.Left + 10f, overlayPos.Y, 10, "glass");
             shakeTime = MathF.Max(shakeTime, 0.08f);
             shakeAmp = MathF.Max(shakeAmp, 4f);
         }
@@ -778,7 +778,7 @@ public sealed class WofOverlayController : IDisposable
                 UpdateRooftopWalkAndShoot(dt, now, winR, ovX, ovY, curPt, lmbDown && !cursorOnTitleBar && !windowMovedThisFrame, queueCmd);
             }
 
-            if (!_autoFirewallTriggered && _bossHitsCount >= 10)
+            if (!_autoFirewallTriggered && _bossHitsCount >= 8)
             {
                 StartFirewallShield(tmlHwnd, mon, workR);
             }
@@ -1177,24 +1177,21 @@ public sealed class WofOverlayController : IDisposable
 
         if (wantShoot)
         {
-            _rooftopShootHoldTimer = 0.18f;
+            _rooftopShootHoldTimer = 0.28f;
             if (now >= _nextShotAt)
             {
-                _nextShotAt = now + 0.115; // Crisp Minishark rapid-fire cadence (~8.7 shots/sec)!
-                _gunRecoil = 4.0f;
-                _muzzleFlashTimer = 0.055f;
+                // Authentic vanilla Space Gun (太空枪) rapid laser cadence (~14-16 ticks) & straight Green Laser beam!
+                _nextShotAt = now + 0.23;
+                _gunRecoil = 2.5f;
+                _muzzleFlashTimer = 0.065f;
 
                 Vector2 aimDir = new(MathF.Cos(_rooftopAimAngle), MathF.Sin(_rooftopAimAngle));
-                Vector2 muzzlePos = new Vector2(playerOvX, shoulderOvY) + aimDir * (30f * _lastGameScale);
-                float spreadRad = ((float)_rng.NextDouble() - 0.5f) * 0.06f;
-                Vector2 shotDir = new(
-                    MathF.Cos(_rooftopAimAngle + spreadRad),
-                    MathF.Sin(_rooftopAimAngle + spreadRad));
+                Vector2 muzzlePos = new Vector2(playerOvX, shoulderOvY) + aimDir * (22f * _lastGameScale);
 
                 _bullets.Add(new DesktopBullet
                 {
                     Pos = muzzlePos,
-                    Vel = shotDir * 1580f,
+                    Vel = aimDir * (1780f * _lastGameScale),
                     Life = 1.6f,
                     Bounced = false
                 });
@@ -1243,7 +1240,8 @@ public sealed class WofOverlayController : IDisposable
                 _firewall.OnBulletBlocked();
                 _shieldFlashTimer = 0.14f;
                 _shieldFlashPos = b.Pos;
-                spawnBurst(b.Pos.X, b.Pos.Y, 10, "glass");
+                spawnBurst(b.Pos.X, b.Pos.Y, 9, "laser");
+                spawnBurst(b.Pos.X, b.Pos.Y, 7, "glass");
                 queueCmd("WOF_SHIELD_CLANG_SFX", 0, 0f, 0f, 0);
                 continue;
             }
@@ -1256,9 +1254,10 @@ public sealed class WofOverlayController : IDisposable
                 _bullets.RemoveAt(i);
                 _bossHitsCount++;
                 bool crit = Phase == WofPhase.BehindBackAttack || _rng.Next(4) == 0;
-                int dmg = crit ? _rng.Next(72, 98) : _rng.Next(34, 52);
+                int dmg = crit ? _rng.Next(48, 66) : _rng.Next(22, 33);
 
-                spawnBurst(b.Pos.X, b.Pos.Y, crit ? 14 : 8, "blood");
+                spawnBurst(b.Pos.X, b.Pos.Y, crit ? 12 : 8, "blood");
+                spawnBurst(b.Pos.X, b.Pos.Y, crit ? 10 : 6, "laser");
                 _popups.Add(new DamagePopup
                 {
                     Pos = b.Pos + new Vector2(((float)_rng.NextDouble() - 0.5f) * 24f, -14f),
@@ -1428,16 +1427,34 @@ public sealed class WofOverlayController : IDisposable
             DrawRooftopPlayer(footPos, pScale);
         }
 
-        // 7. Bright high-contrast Meteor Shot tracer bullets across the desktop!
+        // 7. Authentic vanilla Space Gun Green Laser beams (ProjectileID.GreenLaser, scale 1.4x) across the desktop!
         foreach (var b in _bullets)
         {
             Vector2 dir = b.Vel.LengthSquared() > 1f ? Vector2.Normalize(b.Vel) : new Vector2(-1, 0);
-            Vector2 tail = b.Pos - dir * (b.Bounced ? 22f : 42f);
-            Color outer = b.Bounced ? new Color(80, 210, 255, 235) : new Color(255, 115, 25, 245);
-            Color inner = b.Bounced ? new Color(220, 250, 255, 255) : new Color(255, 248, 175, 255);
-            Raylib.DrawLineEx(tail, b.Pos, 8f, outer);
-            Raylib.DrawLineEx(tail + dir * 10f, b.Pos, 4f, inner);
-            Raylib.DrawCircleV(b.Pos, 5f, inner);
+            float beamLen = 42f * 1.4f * pScale;
+            Vector2 tail = b.Pos - dir * beamLen;
+
+            // Soft neon-green laser halo behind the crisp vanilla 2x42 GreenLaser sprite
+            Color glowCol = b.Bounced ? new Color(110, 255, 210, 120) : new Color(65, 255, 65, 115);
+            Raylib.DrawLineEx(tail, b.Pos, 8.5f * pScale, glowCol);
+
+            if (_greenLaserLoaded)
+            {
+                float lw = _texGreenLaser.Width * 1.4f * pScale;
+                float lh = _texGreenLaser.Height * 1.4f * pScale;
+                // Vanilla Proj_20 has bright yellow-lime tip at top (Y=0) and fades toward bottom (Y=42) -> rotate by atan2 + 90 deg!
+                float rotDeg = MathF.Atan2(dir.Y, dir.X) * (180f / MathF.PI) + 90f;
+                var src = new Rectangle(0, 0, _texGreenLaser.Width, _texGreenLaser.Height);
+                var dst = new Rectangle(b.Pos.X, b.Pos.Y, lw, lh);
+                var origin = new Vector2(lw * 0.5f, 0f); // Tip anchored at b.Pos, tail trails cleanly behind!
+                Color tint = b.Bounced ? new Color(180, 255, 235, 255) : Color.White;
+                Raylib.DrawTexturePro(_texGreenLaser, src, dst, origin, rotDeg, tint);
+            }
+            else
+            {
+                Raylib.DrawLineEx(tail, b.Pos, 3.5f * pScale, new Color(95, 255, 65, 255));
+                Raylib.DrawLineEx(b.Pos - dir * (beamLen * 0.35f), b.Pos, 2.2f * pScale, new Color(225, 255, 130, 255));
+            }
         }
 
         // 8. Authentic Terraria floating combat damage numbers!
@@ -1492,14 +1509,14 @@ public sealed class WofOverlayController : IDisposable
             Raylib.DrawTexturePro(_texPlayerWalk, src, dst, origin, 0f, Color.White);
         }
 
-        // Crisp muzzle flash spark right at the gun barrel tip only on fire frames
+        // Crisp neon-green Space Gun laser muzzle flash right at the barrel tip only on fire frames
         if (_muzzleFlashTimer > 0f && Phase != WofPhase.DunkBackInWindow)
         {
             Vector2 shoulder = new(footPos.X, footPos.Y - 22f * pScale);
             Vector2 aimDir = new(MathF.Cos(_rooftopAimAngle), MathF.Sin(_rooftopAimAngle));
-            Vector2 muzzle = shoulder + aimDir * (30f * pScale);
-            Raylib.DrawCircleV(muzzle, 9f * pScale, new Color(255, 165, 40, 230));
-            Raylib.DrawCircleV(muzzle, 4.5f * pScale, new Color(255, 250, 200, 255));
+            Vector2 muzzle = shoulder + aimDir * (22f * pScale);
+            Raylib.DrawCircleV(muzzle, 7.5f * pScale, new Color(80, 255, 75, 220));
+            Raylib.DrawCircleV(muzzle, 3.8f * pScale, new Color(230, 255, 185, 255));
         }
     }
 
@@ -1573,7 +1590,7 @@ public sealed class WofOverlayController : IDisposable
         _livePlayerMmf = null;
         if (_livePlayerTexAllocated) { Raylib.UnloadTexture(_texLivePlayer); _livePlayerTexAllocated = false; }
         UnloadCoreWofTextures();
-        if (_minisharkLoaded) { Raylib.UnloadTexture(_texMinishark); _minisharkLoaded = false; }
+        if (_greenLaserLoaded) { Raylib.UnloadTexture(_texGreenLaser); _greenLaserLoaded = false; }
         if (_gunTexLoaded) { Raylib.UnloadTexture(_texHeldGun); _gunTexLoaded = false; }
         if (_playerTexLoaded) { Raylib.UnloadTexture(_texPlayerWalk); _playerTexLoaded = false; }
     }

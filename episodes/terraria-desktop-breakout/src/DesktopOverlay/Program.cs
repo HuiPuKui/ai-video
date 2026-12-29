@@ -115,6 +115,12 @@ internal static class Program
                 "purple" => Rng.Next(2) == 0
                     ? new Color(195, 95, 255, 255)
                     : new Color(255, 190, 90, 255),
+                "laser" => Rng.Next(3) switch
+                {
+                    0 => new Color(185, 255, 80, 255),
+                    1 => new Color(65, 255, 65, 255),
+                    _ => new Color(235, 255, 195, 255)
+                },
                 _ => Rng.Next(3) switch
                 {
                     0 => new Color(238, 232, 212, 255),

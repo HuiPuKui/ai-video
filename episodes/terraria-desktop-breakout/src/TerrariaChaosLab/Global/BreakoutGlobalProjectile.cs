@@ -32,7 +32,7 @@ namespace TerrariaChaosLab.Global
                 ai == 161 /* Zenith */ || ai == 7 /* Grapple */ || ai == 75 /* Arkhalis */)
                 return;
 
-            // Episode 5 Wall of Flesh: bullets fired LEFT inside the window bounce visibly off the real Win11 LEFT glass border!
+            // Episode 5 Wall of Flesh: Space Gun lasers (or other shots) fired LEFT inside the window bounce visibly off the real Win11 LEFT glass border!
             if (WofBreakoutSystem.WofLeftBounceActive && proj.velocity.X < -0.5f && BorderBounces < 3)
             {
                 Vector2 vpPos = BreakoutBridgeSystem.WorldToViewport(proj.Center);
@@ -41,15 +41,18 @@ namespace TerrariaChaosLab.Global
                     BorderBounces++;
                     Vector2 clampedWorld = BreakoutBridgeSystem.ViewportToWorld(new Vector2(26f, vpPos.Y));
                     proj.Center = new Vector2(clampedWorld.X, proj.Center.Y);
-                    proj.velocity.X = MathF.Abs(proj.velocity.X) * 0.84f + 2.6f;
-                    proj.velocity.Y += Main.rand.NextFloat(-3.2f, 3.2f);
+                    proj.velocity.X = MathF.Abs(proj.velocity.X) * 0.90f + 2.0f;
+                    proj.velocity.Y += Main.rand.NextFloat(-3.4f, 3.4f);
+                    if (proj.type == ProjectileID.GreenLaser)
+                        proj.rotation = proj.velocity.ToRotation() + MathHelper.PiOver2;
                     proj.netUpdate = true;
 
-                    for (int i = 0; i < 8; i++)
+                    bool isGreenLaser = proj.type == ProjectileID.GreenLaser;
+                    for (int i = 0; i < 9; i++)
                     {
-                        int dType = i % 2 == 0 ? DustID.Torch : DustID.Glass;
+                        int dType = i % 2 == 0 ? (isGreenLaser ? DustID.GreenTorch : DustID.Torch) : DustID.Glass;
                         int d = Dust.NewDust(new Vector2(clampedWorld.X - 4f, proj.Center.Y - 8f), 8, 16, dType, Main.rand.NextFloat(1.8f, 5.5f), Main.rand.NextFloat(-3.5f, 3.5f), 0, default, 1.55f);
-                        Main.dust[d].noGravity = dType == DustID.Torch;
+                        Main.dust[d].noGravity = dType != DustID.Glass;
                     }
 
                     BreakoutBridgeSystem.TryPlayBounceSound(proj.Center);

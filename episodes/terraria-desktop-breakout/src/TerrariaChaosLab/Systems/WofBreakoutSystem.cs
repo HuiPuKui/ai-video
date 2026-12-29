@@ -74,6 +74,9 @@ namespace TerrariaChaosLab.Systems
         private static int _liveFrameSeq;
         private static int _idleCaptureCountdown;
 
+        // Persistent vanilla Space Gun item used if player shoots on rooftop while another hotbar slot is selected
+        private static Item _cachedSpaceGunItem;
+
         // Persistent vanilla animation state for smooth 60fps rooftop walking, jumping, wing flapping & shooting
         private static int _rooftopLegFrameY;
         private static double _rooftopLegCounter;
@@ -195,12 +198,14 @@ namespace TerrariaChaosLab.Systems
                     Main.instance.LoadNPC(NPCID.WallofFleshEye);
                     Main.instance.LoadNPC(NPCID.TheHungry);
                     Main.instance.LoadNPC(NPCID.TheHungryII);
-                    Main.instance.LoadItem(ItemID.Minishark);
+                    Main.instance.LoadItem(ItemID.SpaceGun);
+                    Main.instance.LoadProjectile(ProjectileID.GreenLaser);
 
                     bool okMouth = ExportAssetSafe(TextureAssets.Npc[NPCID.WallofFlesh], "wof_mouth.png");
                     bool okEye = ExportAssetSafe(TextureAssets.Npc[NPCID.WallofFleshEye], "wof_eye.png");
                     bool okHungry = ExportAssetSafe(TextureAssets.Npc[NPCID.TheHungry], "wof_hungry.png");
-                    ExportAssetSafe(TextureAssets.Item[ItemID.Minishark], "wof_minishark.png");
+                    ExportAssetSafe(TextureAssets.Item[ItemID.SpaceGun], "wof_space_gun.png");
+                    ExportAssetSafe(TextureAssets.Projectile[ProjectileID.GreenLaser], "wof_green_laser.png");
 
                     File.WriteAllText(
                         Path.Combine(TerrariaChaosLab.SharedAssetDir, "wof_meta.txt"),
@@ -428,14 +433,24 @@ namespace TerrariaChaosLab.Systems
                     p.wingFrame = 0;
                 }
 
+                // Space Gun (太空枪) is locked as the EP05 weapon for rooftop shooting!
                 Item held = p.HeldItem;
-                if (held != null && !held.IsAir)
+                if (WofRooftopActive && WofRooftopShooting)
+                {
+                    if (held == null || held.type != ItemID.SpaceGun)
+                    {
+                        if (_cachedSpaceGunItem == null || _cachedSpaceGunItem.type != ItemID.SpaceGun)
+                        {
+                            _cachedSpaceGunItem = new Item();
+                            _cachedSpaceGunItem.SetDefaults(ItemID.SpaceGun);
+                        }
+                        held = _cachedSpaceGunItem;
+                    }
+                    Main.instance.LoadItem(ItemID.SpaceGun);
                     p.lastVisualizedSelectedItem = held;
 
-                if (WofRooftopActive && WofRooftopShooting && held != null && !held.IsAir)
-                {
                     _rooftopUseAnimTick++;
-                    int animMax = Math.Max(6, held.useAnimation > 0 ? held.useAnimation : 12);
+                    int animMax = Math.Max(8, held.useAnimation > 0 ? held.useAnimation : 17);
                     p.itemAnimationMax = animMax;
                     p.itemAnimation = animMax - (_rooftopUseAnimTick % animMax);
                     if (p.itemAnimation <= 0) p.itemAnimation = animMax;
@@ -446,29 +461,14 @@ namespace TerrariaChaosLab.Systems
                     aimLocal = MathHelper.Clamp(aimLocal, -1.35f, 1.35f);
                     p.itemRotation = aimLocal;
 
-                    Rectangle itemBox = Item.GetDrawHitbox(held.type, p);
-                    if (held.useStyle == ItemUseStyleID.Shoot)
-                    {
-                        if (Item.staff[held.type])
-                        {
-                            p.itemLocation = p.MountedCenter + (p.itemRotation.ToRotationVector2() * 6f * facing).Floor();
-                        }
-                        else
-                        {
-                            p.itemLocation.X = p.position.X + p.width * 0.5f - itemBox.Width * 0.5f - facing * 2f;
-                            p.itemLocation.Y = p.MountedCenter.Y - itemBox.Height * 0.5f;
-                        }
-                    }
-                    else
-                    {
-                        float swingFrac = 1f - (float)p.itemAnimation / animMax;
-                        p.itemRotation = (swingFrac * 2.5f - 1.6f) * facing;
-                        p.itemLocation.X = p.position.X + p.width * 0.5f + (itemBox.Width * 0.5f - 9f) * facing;
-                        p.itemLocation.Y = p.position.Y + 24f;
-                    }
+                    Rectangle itemBox = Item.GetDrawHitbox(ItemID.SpaceGun, p);
+                    p.itemLocation.X = p.position.X + p.width * 0.5f - itemBox.Width * 0.5f - facing * 2f;
+                    p.itemLocation.Y = p.MountedCenter.Y - itemBox.Height * 0.5f;
                 }
                 else
                 {
+                    if (held != null && !held.IsAir)
+                        p.lastVisualizedSelectedItem = held;
                     _rooftopUseAnimTick = 0;
                     p.itemAnimation = 0;
                     p.itemRotation = 0f;
@@ -727,7 +727,8 @@ namespace TerrariaChaosLab.Systems
                     return true;
 
                 case "WOF_ROOFTOP_SHOT_SFX":
-                    SoundEngine.PlaySound(SoundID.Item11 with { Volume = 0.72f, Pitch = Main.rand.NextFloat(-0.08f, 0.12f) }, player.Center);
+                    // 100% authentic vanilla Space Gun laser sound (SoundID.Item12)!
+                    SoundEngine.PlaySound(SoundID.Item12 with { Volume = 0.80f, Pitch = Main.rand.NextFloat(-0.04f, 0.06f) }, player.Center);
                     return true;
 
                 case "WOF_BOSS_HIT":
