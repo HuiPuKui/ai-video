@@ -76,9 +76,17 @@ public sealed class WofOverlayController : IDisposable
     // Wall of Flesh horizontal front edge in overlay coordinates (0 = left edge of monitor)
     private float _wofFrontX = -260f;
     private float _wofTargetX = 250f;
-    private float _wofScale = 1.45f;
+    private float _wofScale = 1.50f;
     private bool _eyesLookBackward;
     private float _eyeRageGlow;
+    private float _eyeAngleTop;
+    private float _eyeAngleBot;
+    private float _wofHitFlash;
+    private float _wofHitRecoil;
+    private float _overlayShakeTime;
+    private float _overlayShakeAmp;
+    private float _fwDeployElapsed;
+    private bool _fwSlideStarted;
 
     // 6 writhing Hungry tentacles anchored to Wall of Flesh
     private readonly Vector2[] _hungryPos = new Vector2[6];
@@ -167,20 +175,24 @@ public sealed class WofOverlayController : IDisposable
     private bool _didLidSlapSfx;
     private RECT _dunkBaseWinRect;
 
-    // Horizontal squeeze to Windows real minimum width -> sweep right off screen!
+    // Horizontal 3-surge squeeze (same crisp zero-flicker cadence as EP01 Skeletron!) -> sweep right off screen!
     private RECT _crushBaseWinRect;
+    private int _crushAnchorRight;
     private int _crushStage;
+    private int _crushSubPhase; // 0=approach, 1=surge1, 2=hold1, 3=surge2, 4=hold2, 5=surge3->minW, 6=sweepPast, 7=reopen
+    private float _crushSubTimer;
+    private int _crushStartW;
+    private int _crushTargetW1;
+    private int _crushTargetW2;
+    private int _crushMinObservedW = 9999;
+    private int _crushLastAppliedW = -1;
+    private float _crushSweepStartX;
     private bool _crushHit1;
     private bool _crushHit2;
     private bool _crushKilled;
     private bool _crushHitMinWidth;
-    private int _crushMinObservedW = 9999;
     private bool _crushWindowRestored;
     private double _postSweepElapsed;
-
-    // Shield blue ripple visual right on the real Firewall window's right edge
-    private float _shieldFlashTimer;
-    private Vector2 _shieldFlashPos;
 
     public bool WofBreakoutMode => Phase != WofPhase.Idle && Phase != WofPhase.PostSweepGuideRevenge;
     public bool WofOverlayOwnsDraw => Phase != WofPhase.Idle && Phase != WofPhase.PostSweepGuideRevenge;
@@ -471,12 +483,12 @@ public sealed class WofOverlayController : IDisposable
         Console.WriteLine("[WOF Act 1/6] 血肉墙从屏幕最左侧破壁而出！请在游戏窗口内朝左开枪测试子弹撞窗框弹回！");
     }
 
-    public void StartPlayerRooftop(RECT winR, Action<string, int, float, float, int> queueCmd, Action<float, float, int, string> spawnBurst)
+    public void StartPlayerRooftop(RECT winR, int ovX, float playerOvX, Action<string, int, float, float, int> queueCmd, Action<float, float, int, string> spawnBurst)
     {
         if (Phase == WofPhase.Idle)
         {
-            _wofFrontX = 320f;
-            _wofTargetX = 360f;
+            _wofFrontX = 280f;
+            _wofTargetX = 320f;
         }
         if (!_hasOrigWinRect && winR.Width >= 200)
         {
@@ -487,7 +499,11 @@ public sealed class WofOverlayController : IDisposable
         Phase = WofPhase.PlayerRooftopCombat;
         _phaseTime = 0;
         _rooftopPlayerVisible = true;
-        _rooftopRelX = Math.Clamp(winR.Width * 0.35f, 80f, Math.Max(120f, winR.Width - 80f));
+        float defaultRel = Math.Clamp(winR.Width * 0.35f, 80f, Math.Max(120f, winR.Width - 80f));
+        float winLeftOv = winR.Left - ovX;
+        _rooftopRelX = !float.IsNaN(playerOvX)
+            ? Math.Clamp(playerOvX - winLeftOv, 48f, Math.Max(96f, winR.Width - 48f))
+            : defaultRel;
         _rooftopJumpYOffset = 36f;
         _rooftopVelXTml = 0f;
         _rooftopVelYTml = -5f;
@@ -502,8 +518,8 @@ public sealed class WofOverlayController : IDisposable
         _eyesLookBackward = false;
 
         queueCmd("WOF_ENTER_ROOFTOP", 0, 0f, 0f, 0);
-        spawnBurst(winR.Left + _rooftopRelX, winR.Top + 4f, 26, "glass");
-        Console.WriteLine("[WOF Act 2/6] 主角跳上真实窗口顶部！按 A/D 走动、Space 跳跃，按住左键瞄准扫射肉山！");
+        spawnBurst(winLeftOv + _rooftopRelX, (winR.Top) + 4f, 26, "glass");
+        Console.WriteLine("[WOF Act 2/6] 主角从当前站位直跃真实窗口顶部！A/D 跑、Space 跳、左键太空枪瞄准扫射！");
     }
 
     public void StartFirewallShield(IntPtr tmlHwnd, RECT mon, RECT workR)
@@ -516,6 +532,8 @@ public sealed class WofOverlayController : IDisposable
 
         Phase = WofPhase.FirewallShieldDeploy;
         _phaseTime = 0;
+        _fwDeployElapsed = 0f;
+        _fwSlideStarted = false;
         _autoFirewallTriggered = true;
         _eyesLookBackward = false;
         // Advance WoF toward screen center (~920px on 1080p) so there is a WIDE 850px+ gap on the LEFT for dragging the Terraria window behind WoF!
@@ -523,8 +541,12 @@ public sealed class WofOverlayController : IDisposable
 
         if (!_firewall.HasValidWindow && !_firewall.IsLaunching)
             _firewall.PrepareAsync(tmlHwnd, mon, workR);
-        _firewall.BeginDeploy(mon, workR);
-        Console.WriteLine("[WOF Act 3/6] 血肉墙拽出真实 Win11《Windows Defender 防火墙》窗口挡子弹！现在直接用鼠标抓住泰拉标题栏拖到肉山左边绕后！");
+        if (_firewall.HasValidWindow)
+        {
+            _firewall.BeginDeploy(mon, workR);
+            _fwSlideStarted = true;
+        }
+        Console.WriteLine("[WOF Act 3/6] 血肉墙拽出真实 Win11《Windows Defender 防火墙》窗口挡激光！现在直接用鼠标抓住泰拉标题栏拖到肉山左边绕后！");
     }
 
     public void TriggerDragLeftOrWhip(IntPtr tmlHwnd, RECT winR, RECT mon, Action<string, int, float, float, int> queueCmd)
@@ -600,19 +622,26 @@ public sealed class WofOverlayController : IDisposable
         Phase = WofPhase.HorizontalCrushAndSweep;
         _phaseTime = 0;
         _crushBaseWinRect = winR;
-        _crushStage = 1;
+        _crushAnchorRight = Math.Min(mon.Right - 4, winR.Right);
+        _crushStartW = Math.Max(240, winR.Width);
+        _crushTargetW1 = Math.Max(260, (int)MathF.Round(_crushStartW * 0.66f));
+        _crushTargetW2 = Math.Max(220, (int)MathF.Round(_crushStartW * 0.38f));
+        _crushSubPhase = 0;
+        _crushSubTimer = 0f;
+        _crushStage = 0;
         _crushHit1 = false;
         _crushHit2 = false;
         _crushKilled = false;
         _crushHitMinWidth = false;
-        _crushMinObservedW = winR.Width;
+        _crushMinObservedW = _crushStartW;
+        _crushLastAppliedW = _crushStartW;
         _crushWindowRestored = false;
         _rooftopPlayerVisible = false;
         _tongueVisible = false;
-        // Start Wall of Flesh right beside the window's left edge if far away so crush is punchy
+        // Bring Wall of Flesh smoothly right behind the left edge so Approach feels weighty & fast
         float winLeftOv = winR.Left - mon.Left;
-        if (_wofFrontX < winLeftOv - 180f)
-            _wofFrontX = winLeftOv - 140f;
+        if (_wofFrontX < winLeftOv - 220f)
+            _wofFrontX = winLeftOv - 200f;
     }
 
     public void TriggerGuideRevengeManual(Action<string, int, float, float, int> queueCmd)
@@ -624,7 +653,7 @@ public sealed class WofOverlayController : IDisposable
         Console.WriteLine("[WOF Act 6/6] 触发结局：向导反抓主角扔岩浆！");
     }
 
-    public void TriggerNextStep(IntPtr tmlHwnd, RECT winR, RECT mon, RECT workR, int ovX, int ovY, Action<string, int, float, float, int> queueCmd, Action<float, float, int, string> spawnBurst)
+    public void TriggerNextStep(IntPtr tmlHwnd, RECT winR, RECT mon, RECT workR, int ovX, int ovY, float playerOvX, Action<string, int, float, float, int> queueCmd, Action<float, float, int, string> spawnBurst)
     {
         switch (Phase)
         {
@@ -632,7 +661,7 @@ public sealed class WofOverlayController : IDisposable
                 StartBreakoutFromLeft(tmlHwnd, winR, mon, workR, queueCmd);
                 break;
             case WofPhase.EmergingAndBounce:
-                StartPlayerRooftop(winR, queueCmd, spawnBurst);
+                StartPlayerRooftop(winR, ovX, playerOvX, queueCmd, spawnBurst);
                 break;
             case WofPhase.PlayerRooftopCombat:
                 StartFirewallShield(tmlHwnd, mon, workR);
@@ -688,8 +717,7 @@ public sealed class WofOverlayController : IDisposable
         {
             if (Phase == WofPhase.EmergingAndBounce)
             {
-                StartPlayerRooftop(winR, queueCmd, spawnBurst);
-                _rooftopRelX = Math.Clamp(overlayPos.X - (winR.Left - mon.Left), 48f, Math.Max(90f, winR.Width - 48f));
+                StartPlayerRooftop(winR, mon.Left, overlayPos.X, queueCmd, spawnBurst);
             }
         }
     }
@@ -731,8 +759,10 @@ public sealed class WofOverlayController : IDisposable
             if (wofTelemetry.SpaceGunScale > 0.2f) _spaceGunScale = wofTelemetry.SpaceGunScale;
         }
         if (_muzzleFlashTimer > 0f) _muzzleFlashTimer = MathF.Max(0f, _muzzleFlashTimer - dt);
-        if (_shieldFlashTimer > 0f) _shieldFlashTimer = MathF.Max(0f, _shieldFlashTimer - dt);
         if (_rooftopShootHoldTimer > 0f) _rooftopShootHoldTimer = MathF.Max(0f, _rooftopShootHoldTimer - dt);
+        if (_wofHitFlash > 0f) _wofHitFlash = MathF.Max(0f, _wofHitFlash - dt * 6.5f);
+        if (_wofHitRecoil > 0f) _wofHitRecoil = MathF.Max(0f, _wofHitRecoil - dt * 42f);
+        if (_overlayShakeTime > 0f) _overlayShakeTime = MathF.Max(0f, _overlayShakeTime - dt);
 
         if (WofBreakoutMode)
             PollLivePlayerTexture(now);
@@ -839,13 +869,23 @@ public sealed class WofOverlayController : IDisposable
                 }
             }
 
-            // Deploy REAL Win11 Windows Defender Firewall window right in front of Wall of Flesh!
-            float deployK = EaseOutCubic((float)Math.Clamp(_phaseTime / 0.65, 0.0, 1.0));
-            float fwTargetX = mon.Left + _wofFrontX + 26f;
-            float fwStartX = mon.Left - _firewall.Width - 20f;
-            float fwDrawX = Lerp(fwStartX, fwTargetX, deployK);
-            float fwDrawY = workR.Top + Math.Max(30f, (workR.Height - _firewall.Height) * 0.5f) + MathF.Sin((float)_totalTime * 2.5f) * 8f;
-            _firewall.UpdatePosition(fwDrawX, fwDrawY, dt, overlayHwnd);
+            // Wait until the real Win11 Firewall HWND is ready before running the yank-out glide (never pops in abruptly!)
+            if (!_fwSlideStarted && _firewall.HasValidWindow)
+            {
+                _firewall.BeginDeploy(mon, workR);
+                _fwSlideStarted = true;
+                _fwDeployElapsed = 0f;
+            }
+            if (_fwSlideStarted)
+            {
+                _fwDeployElapsed += dt;
+                float deployK = EaseOutCubic(Math.Clamp(_fwDeployElapsed / 0.60f, 0f, 1f));
+                float fwTargetX = mon.Left + _wofFrontX + 24f;
+                float fwStartX = mon.Left - _firewall.Width - 20f;
+                float fwDrawX = Lerp(fwStartX, fwTargetX, deployK);
+                float fwDrawY = workR.Top + Math.Max(30f, (workR.Height - _firewall.Height) * 0.5f) + MathF.Sin((float)_totalTime * 2.5f) * 6f;
+                _firewall.UpdatePosition(fwDrawX, fwDrawY, dt, overlayHwnd);
+            }
 
             // Allow rooftop player to keep walking & shooting right into the REAL Firewall shield!
             UpdateRooftopWalkAndShoot(dt, now, winR, ovX, ovY, curPt, lmbDown && !cursorOnTitleBar && !windowMovedThisFrame, queueCmd);
@@ -1021,78 +1061,183 @@ public sealed class WofOverlayController : IDisposable
         else if (Phase == WofPhase.HorizontalCrushAndSweep)
         {
             _firewall.UpdatePosition(0f, 0f, dt, overlayHwnd);
+            _crushSubTimer += dt;
 
-            // Wall of Flesh steadily marches right!
-            float marchSpeed = _crushHitMinWidth ? 560f : 275f;
-            _wofFrontX += marchSpeed * dt;
-
-            int anchorRightScreen = mon.Right - 4;
-            int wofFrontScreenX = ovX + (int)MathF.Round(_wofFrontX);
-
-            if (!_crushHitMinWidth && wofFrontScreenX >= _crushBaseWinRect.Left)
+            // Helper: apply horizontal resize cleanly with ZERO shake-fight and quantized updates (no 60Hz WM_SIZE storm!)
+            void ApplyCrushWidth(int desiredW, bool force = false)
             {
-                int desiredW = Math.Max(80, anchorRightScreen - wofFrontScreenX);
-                int newLeft = anchorRightScreen - desiredW;
-                Win32.SetWindowPos(tmlHwnd, IntPtr.Zero, newLeft, _crushBaseWinRect.Top, desiredW, _crushBaseWinRect.Height, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+                int w = Math.Max(120, desiredW);
+                if (!force && Math.Abs(w - _crushLastAppliedW) < 8) return;
+                _crushLastAppliedW = w;
+                int newLeft = _crushAnchorRight - w;
+                Win32.SetWindowPos(tmlHwnd, IntPtr.Zero, newLeft, _crushBaseWinRect.Top, w, _crushBaseWinRect.Height,
+                    Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+            }
 
+            // Crisp 3-surge heavy horizontal crush (exact same zero-flicker pacing as EP01 Skeletron!):
+            //   0: Approach left border -> 1: Surge 1 (100%->66%) -> 2: Hold 1 (steady, -65 dmg)
+            //   3: Surge 2 (66%->38%)   -> 4: Hold 2 (steady, -120 dmg) -> 5: Surge 3 (38%->OS minW -> KILL!)
+            //   6: Wall of Flesh sweeps straight right off screen (ZERO further window resize!)
+            //   7: Smooth elastic reopen back to original width -> Guide Revenge!
+            if (_crushSubPhase == 0)
+            {
+                float targetContactX = (_crushBaseWinRect.Left - ovX) + 10f;
+                float k = EaseInCubic(Math.Clamp(_crushSubTimer / 0.42f, 0f, 1f));
+                _wofFrontX = Lerp(_wofFrontX, targetContactX, Math.Clamp(dt * 9f + k * 0.25f, 0f, 1f));
+                if (_crushSubTimer >= 0.42f || _wofFrontX >= targetContactX - 4f)
+                {
+                    _wofFrontX = targetContactX;
+                    _crushSubPhase = 1;
+                    _crushSubTimer = 0f;
+                    _crushStage = 1;
+                    Win32.SafeSetWindowText(tmlHwnd, "泰拉瑞亚：别挤了！！");
+                    spawnBurst(targetContactX, _crushBaseWinRect.Top - ovY + _crushBaseWinRect.Height * 0.5f, 22, "glass");
+                    _overlayShakeTime = 0.14f;
+                    _overlayShakeAmp = 7f;
+                }
+            }
+            else if (_crushSubPhase == 1)
+            {
+                // Surge #1 (0.28s): fast punchy shove 100% -> 66% width!
+                float k = EaseInOutCubic(Math.Clamp(_crushSubTimer / 0.28f, 0f, 1f));
+                int w = (int)MathF.Round(Lerp(_crushStartW, _crushTargetW1, k));
+                ApplyCrushWidth(w, force: k >= 1f);
+                Win32.GetWindowRect(tmlHwnd, out RECT curR);
+                _wofFrontX = (curR.Left - ovX) + 12f;
+
+                if (_crushSubTimer >= 0.28f)
+                {
+                    if (!_crushHit1)
+                    {
+                        _crushHit1 = true;
+                        queueCmd("WOF_CRUSH_HIT_1", 0, 0f, 0f, 65);
+                        spawnBurst(curR.Left - ovX + 4f, curR.Top - ovY + curR.Height * 0.5f, 28, "glass");
+                        spawnBurst(curR.Left - ovX + 8f, curR.Top - ovY + curR.Height * 0.5f, 16, "blood");
+                        _overlayShakeTime = 0.20f;
+                        _overlayShakeAmp = 10f;
+                    }
+                    _crushSubPhase = 2;
+                    _crushSubTimer = 0f;
+                }
+            }
+            else if (_crushSubPhase == 2)
+            {
+                // Hold #1 (0.38s): window completely rock-solid (zero resize flicker!) with ominous shudder on WoF
+                Win32.GetWindowRect(tmlHwnd, out RECT curR);
+                _wofFrontX = (curR.Left - ovX) + 12f + MathF.Sin((float)_totalTime * 48f) * 2.5f;
+                if (_crushSubTimer >= 0.38f)
+                {
+                    _crushSubPhase = 3;
+                    _crushSubTimer = 0f;
+                    _crushStage = 2;
+                    Win32.SafeSetWindowText(tmlHwnd, "要扁了！！");
+                }
+            }
+            else if (_crushSubPhase == 3)
+            {
+                // Surge #2 (0.28s): shove 66% -> 38% width!
+                float k = EaseInOutCubic(Math.Clamp(_crushSubTimer / 0.28f, 0f, 1f));
+                int w = (int)MathF.Round(Lerp(_crushTargetW1, _crushTargetW2, k));
+                ApplyCrushWidth(w, force: k >= 1f);
+                Win32.GetWindowRect(tmlHwnd, out RECT curR);
+                _wofFrontX = (curR.Left - ovX) + 12f;
+
+                if (_crushSubTimer >= 0.28f)
+                {
+                    if (!_crushHit2)
+                    {
+                        _crushHit2 = true;
+                        queueCmd("WOF_CRUSH_HIT_2", 0, 0f, 0f, 120);
+                        spawnBurst(curR.Left - ovX + 4f, curR.Top - ovY + curR.Height * 0.5f, 36, "blood");
+                        spawnBurst(curR.Left - ovX + 4f, curR.Top - ovY + curR.Height * 0.5f, 20, "glass");
+                        _overlayShakeTime = 0.24f;
+                        _overlayShakeAmp = 14f;
+                    }
+                    _crushSubPhase = 4;
+                    _crushSubTimer = 0f;
+                }
+            }
+            else if (_crushSubPhase == 4)
+            {
+                // Hold #2 (0.36s): rock-solid steady hold before final kill squeeze!
+                Win32.GetWindowRect(tmlHwnd, out RECT curR);
+                _wofFrontX = (curR.Left - ovX) + 12f + MathF.Sin((float)_totalTime * 58f) * 3.5f;
+                if (_crushSubTimer >= 0.36f)
+                {
+                    _crushSubPhase = 5;
+                    _crushSubTimer = 0f;
+                    _crushStage = 3;
+                }
+            }
+            else if (_crushSubPhase == 5)
+            {
+                // Surge #3 (0.30s): shove to Windows real minimum width -> KILL player & immediately lock window size!
+                float k = EaseInCubic(Math.Clamp(_crushSubTimer / 0.30f, 0f, 1f));
+                int w = (int)MathF.Round(Lerp(_crushTargetW2, 120f, k));
+                ApplyCrushWidth(w, force: k >= 1f);
                 Win32.GetWindowRect(tmlHwnd, out RECT actualR);
                 if (actualR.Width < _crushMinObservedW)
                     _crushMinObservedW = actualR.Width;
+                _wofFrontX = (actualR.Left - ovX) + 14f;
 
-                float widthRatio = actualR.Width / (float)Math.Max(200, _crushBaseWinRect.Width);
-                if (!_crushHit1 && widthRatio <= 0.68f)
-                {
-                    _crushHit1 = true;
-                    _crushStage = 1;
-                    Win32.SafeSetWindowText(tmlHwnd, "泰拉瑞亚：别挤了！！");
-                    queueCmd("WOF_CRUSH_HIT_1", 0, 0f, 0f, 65);
-                    spawnBurst(actualR.Left - ovX + 4f, actualR.Top - ovY + actualR.Height * 0.5f, 28, "glass");
-                    shakeTime = 0.20f;
-                    shakeAmp = 10f;
-                }
-
-                if (!_crushHit2 && widthRatio <= 0.44f)
-                {
-                    _crushHit2 = true;
-                    _crushStage = 2;
-                    Win32.SafeSetWindowText(tmlHwnd, "要扁了！！");
-                    queueCmd("WOF_CRUSH_HIT_2", 0, 0f, 0f, 120);
-                    spawnBurst(actualR.Left - ovX + 4f, actualR.Top - ovY + actualR.Height * 0.5f, 34, "blood");
-                    shakeTime = 0.25f;
-                    shakeAmp = 14f;
-                }
-
-                // Detect Windows native minimum width (no forcing to 0!) -> kill player & let Wall of Flesh sweep straight through!
-                bool osClampedMinWidth = (desiredW <= actualR.Width - 22) || actualR.Width <= 210;
+                bool osClampedMinWidth = (w <= actualR.Width - 18) || actualR.Width <= 200 || _crushSubTimer >= 0.30f;
                 if (osClampedMinWidth)
                 {
                     _crushHitMinWidth = true;
-                    _crushStage = 3;
                     if (!_crushKilled)
                     {
                         _crushKilled = true;
                         queueCmd("WOF_CRUSH_KILL", 0, 0f, 0f, 9999);
-                        spawnBurst(actualR.Left - ovX + actualR.Width * 0.5f, actualR.Top - ovY + actualR.Height * 0.5f, 80, "blood");
-                        spawnBurst(actualR.Left - ovX + actualR.Width * 0.5f, actualR.Top - ovY + actualR.Height * 0.5f, 30, "glass");
-                        shakeTime = 0.36f;
-                        shakeAmp = 20f;
-                        Console.WriteLine($"[WOF] 已挤至系统真实最小宽度 ({actualR.Width}px) -> 挤死主角，血肉墙直接碾过去离开屏幕！");
+                        spawnBurst(actualR.Left - ovX + actualR.Width * 0.5f, actualR.Top - ovY + actualR.Height * 0.5f, 85, "blood");
+                        spawnBurst(actualR.Left - ovX + actualR.Width * 0.5f, actualR.Top - ovY + actualR.Height * 0.5f, 34, "glass");
+                        _overlayShakeTime = 0.36f;
+                        _overlayShakeAmp = 18f;
+                        Console.WriteLine($"[WOF] 已三段挤至系统最小宽度 ({actualR.Width}px) -> 挤死主角，血肉墙直接碾过离场（零闪屏）！");
                     }
+                    _crushSweepStartX = _wofFrontX;
+                    _crushSubPhase = 6;
+                    _crushSubTimer = 0f;
                 }
             }
-
-            // Once Wall of Flesh completely sweeps off the right edge of the monitor -> smoothly restore window for Guide Revenge!
-            if (_wofFrontX > ovW + 420f)
+            else if (_crushSubPhase == 6)
             {
-                if (!_crushWindowRestored)
+                // Window stays 100% STATIC at OS min width (ZERO SetWindowPos!) while Wall of Flesh sweeps straight off the right edge!
+                _wofFrontX += 560f * dt;
+                if (_wofFrontX > ovW + 420f)
                 {
-                    _crushWindowRestored = true;
-                    RestoreTerrariaWindow(tmlHwnd, origTmlTitle);
+                    _crushSubPhase = 7;
+                    _crushSubTimer = 0f;
+                    _crushLastAppliedW = -1;
                 }
-                Phase = WofPhase.PostSweepGuideRevenge;
-                _phaseTime = 0;
-                _postSweepElapsed = 0;
-                Console.WriteLine("[WOF Act 6/6] 血肉墙已离开屏幕并恢复窗口！主角 1 秒后复活撞见向导复仇！");
+            }
+            else
+            {
+                // Smooth 0.38s elastic reopen back to original window rect before Guide Revenge!
+                float k = EaseOutCubic(Math.Clamp(_crushSubTimer / 0.38f, 0f, 1f));
+                if (_hasOrigWinRect && _origWinRect.Width >= 200)
+                {
+                    int w = (int)MathF.Round(Lerp(_crushMinObservedW, _origWinRect.Width, k));
+                    int left = (int)MathF.Round(Lerp(_crushAnchorRight - _crushMinObservedW, _origWinRect.Left, k));
+                    int top = (int)MathF.Round(Lerp(_crushBaseWinRect.Top, _origWinRect.Top, k));
+                    if (k >= 1f || Math.Abs(w - _crushLastAppliedW) >= 12)
+                    {
+                        _crushLastAppliedW = w;
+                        Win32.SetWindowPos(tmlHwnd, IntPtr.Zero, left, top, w, _origWinRect.Height,
+                            Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+                    }
+                }
+                if (_crushSubTimer >= 0.40f)
+                {
+                    if (!_crushWindowRestored)
+                    {
+                        _crushWindowRestored = true;
+                        RestoreTerrariaWindow(tmlHwnd, origTmlTitle);
+                    }
+                    Phase = WofPhase.PostSweepGuideRevenge;
+                    _phaseTime = 0;
+                    _postSweepElapsed = 0;
+                    Console.WriteLine("[WOF Act 6/6] 血肉墙已离开屏幕并平滑恢复窗口！主角 1 秒后复活撞见向导复仇！");
+                }
             }
         }
         else if (Phase == WofPhase.PostSweepGuideRevenge)
@@ -1343,8 +1488,6 @@ public sealed class WofOverlayController : IDisposable
                 _bullets[i] = b;
 
                 _firewall.OnBulletBlocked();
-                _shieldFlashTimer = 0.14f;
-                _shieldFlashPos = b.Pos;
                 spawnBurst(b.Pos.X, b.Pos.Y, 9, "laser");
                 spawnBurst(b.Pos.X, b.Pos.Y, 7, "glass");
                 queueCmd("WOF_SHIELD_CLANG_SFX", 0, 0f, 0f, 0);
@@ -1358,6 +1501,8 @@ public sealed class WofOverlayController : IDisposable
             {
                 _bullets.RemoveAt(i);
                 _bossHitsCount++;
+                _wofHitFlash = 1.0f;
+                _wofHitRecoil = Phase == WofPhase.BehindBackAttack ? -9f : 9f;
                 bool crit = Phase == WofPhase.BehindBackAttack || _rng.Next(4) == 0;
                 int baseDmg = Math.Max(12, _spaceGunDamage);
                 int varied = (int)MathF.Round(baseDmg * (0.85f + (float)_rng.NextDouble() * 0.30f));
@@ -1440,90 +1585,86 @@ public sealed class WofOverlayController : IDisposable
         float winLeftOv = winR.Left - ovX;
         float winTopOv = winR.Top - ovY;
 
-        // 1. Thick pink Tongue (when whipping real Terraria window OR dunking player back inside!)
+        // Subtle impact camera shake purely on overlay rendering (ZERO SetWindowPos window-flicker!)
+        float shX = 0f, shY = 0f;
+        if (_overlayShakeTime > 0f)
+        {
+            float env = Math.Clamp(_overlayShakeTime / 0.24f, 0f, 1f);
+            shX = MathF.Sin((float)_totalTime * 95f) * _overlayShakeAmp * env;
+            shY = MathF.Cos((float)_totalTime * 112f) * _overlayShakeAmp * 0.55f * env;
+        }
+        float wofDrawFrontX = _wofFrontX - _wofHitRecoil + shX;
+        Color wofTint = _wofHitFlash > 0.05f
+            ? new Color((byte)255, (byte)Lerp(255f, 145f, _wofHitFlash), (byte)Lerp(255f, 145f, _wofHitFlash), (byte)255)
+            : Color.White;
+
+        // 1. Thick fleshy pixel-art Tongue (authentic Chain12 tendril + layered flesh clasp, ZERO cheap flat circles!)
         if (_tongueVisible)
         {
-            Vector2 mouthAnchor = new(_wofFrontX - 24f, ovH * 0.50f);
-            DrawChainRope(_texChain, mouthAnchor, _tongueTipOv, 2.25f, new Color(255, 130, 175, 255));
-            Raylib.DrawCircleV(_tongueTipOv, 16f, new Color(235, 78, 125, 255));
-            Raylib.DrawCircleLines((int)_tongueTipOv.X, (int)_tongueTipOv.Y, 16f, new Color(120, 20, 48, 255));
+            Vector2 mouthAnchor = new(wofDrawFrontX - 24f, ovH * 0.50f + shY);
+            DrawChainRope(_texChain, mouthAnchor, _tongueTipOv, 2.35f, new Color(255, 138, 175, 255));
+            // Pixel-crisp fleshy tip clasp
+            int tx = (int)_tongueTipOv.X;
+            int ty = (int)_tongueTipOv.Y;
+            Raylib.DrawRectangle(tx - 10, ty - 10, 20, 20, new Color(145, 28, 56, 255));
+            Raylib.DrawRectangle(tx - 7, ty - 7, 14, 14, new Color(235, 86, 130, 255));
+            Raylib.DrawRectangle(tx - 4, ty - 4, 6, 6, new Color(255, 165, 195, 255));
         }
 
         // 2. Full-height 1080p Wall of Flesh body tiled cleanly top-to-bottom from monitor top (0) to monitor bottom (ovH)!
-        DrawFullHeightWallBody(ovH);
+        DrawFullHeightWallBody(ovH, wofDrawFrontX, shY, wofTint);
 
         // 3. Hungry chains + chomping Hungry heads (drawn ON TOP of the real Firewall window border!)
         int hungryFrame = ((int)(_totalTime * 10.0)) % Math.Max(1, _hungryFrames);
         float hfh = _texHungry.Height / (float)Math.Max(1, _hungryFrames);
         for (int i = 0; i < 6; i++)
         {
-            Vector2 anchor = new(_wofFrontX - 38f, ovH * _hungryYFrac[i]);
-            DrawChainRope(_texChain, anchor, _hungryPos[i], 1.75f, Color.White);
+            Vector2 anchor = new(wofDrawFrontX - 38f, ovH * _hungryYFrac[i] + shY);
+            DrawChainRope(_texChain, anchor, _hungryPos[i], 1.75f, wofTint);
 
             Vector2 d = _hungryPos[i] - anchor;
             float rotDeg = MathF.Atan2(d.Y, d.X) * (180f / MathF.PI) + 180f;
             float hw = _texHungry.Width * 1.9f;
             float hh = hfh * 1.9f;
             var src = new Rectangle(0, hungryFrame * hfh, _texHungry.Width, hfh);
-            Raylib.DrawTexturePro(_texHungry, src, new Rectangle(_hungryPos[i].X, _hungryPos[i].Y, hw, hh), new Vector2(hw * 0.5f, hh * 0.5f), rotDeg, Color.White);
+            Raylib.DrawTexturePro(_texHungry, src, new Rectangle(_hungryPos[i].X, _hungryPos[i].Y, hw, hh), new Vector2(hw * 0.5f, hh * 0.5f), rotDeg, wofTint);
         }
 
-        // 4. Giant Wall of Flesh Mouth (center) & Top/Bottom Eyes (snap 180° backward when behind!)
+        // 4. Giant Wall of Flesh Mouth (center) & Top/Bottom Eyes (smooth tracking + violent 180° rage whip!)
         int mouthFrame = ((int)(_totalTime * 6.5)) % Math.Max(1, _mouthFrames);
         float mfh = _texMouth.Height / (float)Math.Max(1, _mouthFrames);
         float mw = _texMouth.Width * _wofScale;
         float mh = mfh * _wofScale;
-        var mouthSrc = new Rectangle(0, mouthFrame * mfh, -_texMouth.Width, mfh); // Flip horizontally to face RIGHT
-        Raylib.DrawTexturePro(_texMouth, mouthSrc, new Rectangle(_wofFrontX - mw * 0.25f, ovH * 0.50f, mw, mh), new Vector2(mw * 0.5f, mh * 0.5f), 0f, Color.White);
+        var mouthSrc = new Rectangle(0, mouthFrame * mfh, -_texMouth.Width, mfh);
+        Raylib.DrawTexturePro(_texMouth, mouthSrc, new Rectangle(wofDrawFrontX - mw * 0.25f, ovH * 0.50f + shY, mw, mh), new Vector2(mw * 0.5f, mh * 0.5f), 0f, wofTint);
 
         int eyeFrame = ((int)(_totalTime * 5.0)) % Math.Max(1, _eyeFrames);
         float efh = _texEye.Height / (float)Math.Max(1, _eyeFrames);
         float ew = _texEye.Width * _wofScale;
         float eh = efh * _wofScale;
-        float eyeX = _wofFrontX - ew * 0.22f;
-        float[] eyeYs = { ovH * 0.24f, ovH * 0.76f };
+        float eyeX = wofDrawFrontX - ew * 0.22f;
+        float[] eyeYs = { ovH * 0.24f + shY, ovH * 0.76f + shY };
         Vector2 lookTarget = _eyesLookBackward
             ? new Vector2(winLeftOv + winR.Width * 0.5f, winTopOv + winR.Height * 0.4f)
             : new Vector2(winLeftOv + _rooftopRelX, winTopOv);
 
         Color eyeTint = _eyeRageGlow > 0.1f
-            ? new Color((byte)255, (byte)Lerp(255f, 120f, _eyeRageGlow), (byte)Lerp(255f, 120f, _eyeRageGlow), (byte)255)
-            : Color.White;
+            ? new Color((byte)255, (byte)Lerp(255f, 110f, _eyeRageGlow), (byte)Lerp(255f, 110f, _eyeRageGlow), (byte)255)
+            : wofTint;
 
-        foreach (float ey in eyeYs)
+        for (int ei = 0; ei < 2; ei++)
         {
-            float angRad = MathF.Atan2(lookTarget.Y - ey, lookTarget.X - eyeX);
-            // Vanilla WallofFleshEye texture faces LEFT natively -> add 180 deg so pupil tracks lookTarget accurately!
-            float rotDeg = angRad * (180f / MathF.PI) + 180f;
+            float ey = eyeYs[ei];
+            float targetAng = MathF.Atan2(lookTarget.Y - ey, lookTarget.X - eyeX) + MathF.PI;
+            ref float curAng = ref (ei == 0 ? ref _eyeAngleTop : ref _eyeAngleBot);
+            float diff = WrapAngle(targetAng - curAng);
+            curAng = WrapAngle(curAng + diff * (_eyesLookBackward ? 0.35f : 0.14f));
+            float rotDeg = curAng * (180f / MathF.PI);
             var eyeSrc = new Rectangle(0, eyeFrame * efh, _texEye.Width, efh);
             Raylib.DrawTexturePro(_texEye, eyeSrc, new Rectangle(eyeX, ey, ew, eh), new Vector2(ew * 0.5f, eh * 0.5f), rotDeg, eyeTint);
         }
 
-        // 5. Real Firewall window bullet-deflect spark ripple + live intercept counter badge right beside the real window!
-        if (_firewall.IsActiveOnScreen && Phase == WofPhase.FirewallShieldDeploy)
-        {
-            RECT fwR = _firewall.CurrentScreenRect;
-            float rx = fwR.Right - ovX;
-            float ty = fwR.Top - ovY;
-
-            if (_shieldFlashTimer > 0f)
-            {
-                float r = 24f + (0.14f - _shieldFlashTimer) * 260f;
-                byte a = (byte)Math.Clamp(_shieldFlashTimer / 0.14f * 230f, 0f, 255f);
-                Raylib.DrawCircleLines((int)_shieldFlashPos.X, (int)_shieldFlashPos.Y, r, new Color((byte)60, (byte)185, (byte)255, a));
-                Raylib.DrawCircleV(_shieldFlashPos, 10f, new Color((byte)180, (byte)240, (byte)255, a));
-            }
-
-            if (_firewall.InterceptCount > 0)
-            {
-                string badge = $"BLOCKED x{_firewall.InterceptCount}";
-                int bx = (int)Math.Clamp(rx - 190f, 10f, ovW - 220f);
-                int by = (int)Math.Max(12f, ty - 42f);
-                Raylib.DrawRectangle(bx, by, 210, 36, new Color(0, 103, 192, 235));
-                Raylib.DrawRectangleLinesEx(new Rectangle(bx, by, 210, 36), 2f, new Color(140, 225, 255, 255));
-                Raylib.DrawText(badge, bx + 14, by + 6, 24, Color.White);
-            }
-        }
+        // 5. Real Firewall window needs ZERO fake Raylib UI badges/boxes — physical window recoil + green laser ricochet speaks 100% for itself!
 
         // 6. Rooftop Player (100% live real in-game character mirror at exact 1:1 game scale, boots flush on winTop!)
         if (_rooftopPlayerVisible)
@@ -1561,18 +1702,26 @@ public sealed class WofOverlayController : IDisposable
             }
         }
 
-        // 8. Authentic Terraria floating combat damage numbers!
+        // 8. Crisp Terraria-style 4-way outlined pop-in combat damage numbers!
         foreach (var pop in _popups)
         {
-            byte a = (byte)Math.Clamp((pop.Life / pop.MaxLife) * 255f, 0f, 255f);
-            Color shadow = new((byte)0, (byte)0, (byte)0, a);
+            float age = pop.MaxLife - pop.Life;
+            float popScale = age < 0.10f ? Lerp(1.38f, 1.0f, age / 0.10f) : 1.0f;
+            int fs = Math.Max(16, (int)MathF.Round(pop.FontSize * popScale));
+            byte a = (byte)Math.Clamp((pop.Life / MathF.Min(0.28f, pop.MaxLife)) * 255f, 0f, 255f);
+            Color outline = new((byte)18, (byte)10, (byte)10, a);
             Color fg = new(pop.Color.R, pop.Color.G, pop.Color.B, a);
-            Raylib.DrawText(pop.Text, (int)pop.Pos.X + 2, (int)pop.Pos.Y + 2, pop.FontSize, shadow);
-            Raylib.DrawText(pop.Text, (int)pop.Pos.X, (int)pop.Pos.Y, pop.FontSize, fg);
+            int px = (int)pop.Pos.X;
+            int py = (int)pop.Pos.Y;
+            Raylib.DrawText(pop.Text, px - 2, py, fs, outline);
+            Raylib.DrawText(pop.Text, px + 2, py, fs, outline);
+            Raylib.DrawText(pop.Text, px, py - 2, fs, outline);
+            Raylib.DrawText(pop.Text, px, py + 2, fs, outline);
+            Raylib.DrawText(pop.Text, px, py, fs, fg);
         }
     }
 
-    private void DrawFullHeightWallBody(int ovH)
+    private void DrawFullHeightWallBody(int ovH, float wofDrawFrontX, float shY, Color tint)
     {
         int wFrame = ((int)(_totalTime * 6.0)) % Math.Max(1, _wallFrames);
         float wfh = _texWall.Height / (float)Math.Max(1, _wallFrames);
@@ -1580,12 +1729,11 @@ public sealed class WofOverlayController : IDisposable
         float tileH = wfh * _wofScale;
 
         // 100% authentic vanilla Terraria Wall of Flesh: ONE SINGLE vertical column from monitor top (0) to bottom (ovH)!
-        // Flipping horizontally puts the smooth fleshy front edge on the RIGHT and the trailing red tentacles cleanly fading into transparent desktop on the LEFT.
-        float frontTileLeft = _wofFrontX - tileW * 0.80f;
-        for (float y = 0; y < ovH + tileH; y += tileH)
+        float frontTileLeft = wofDrawFrontX - tileW * 0.80f;
+        for (float y = -tileH * 0.25f; y < ovH + tileH; y += tileH)
         {
             var src = new Rectangle(0, wFrame * wfh, -_texWall.Width, wfh);
-            Raylib.DrawTexturePro(_texWall, src, new Rectangle(frontTileLeft, y, tileW, tileH), Vector2.Zero, 0f, Color.White);
+            Raylib.DrawTexturePro(_texWall, src, new Rectangle(frontTileLeft, y + shY, tileW, tileH), Vector2.Zero, 0f, tint);
         }
     }
 

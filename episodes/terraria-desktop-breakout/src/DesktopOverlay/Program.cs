@@ -712,7 +712,10 @@ internal static class Program
                     }
                     if (pNum0)
                     {
-                        wofCtrl.TriggerNextStep(tmlHwnd, winR, mon, workR, ovX, ovY, (cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg), SpawnBurst);
+                        float pOvX = (latestTml != null && latestTml.InWorld)
+                            ? (cliOrigin.X - ovX) + (latestTml.PlayerVx / Math.Max(1, latestTml.ScreenW)) * cliR.Width
+                            : float.NaN;
+                        wofCtrl.TriggerNextStep(tmlHwnd, winR, mon, workR, ovX, ovY, pOvX, (cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg), SpawnBurst);
                     }
                     if (trigBreakout || pDirector)
                     {
@@ -720,7 +723,10 @@ internal static class Program
                     }
                     if (trigFileThrow)
                     {
-                        wofCtrl.StartPlayerRooftop(winR, (cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg), SpawnBurst);
+                        float pOvX = (latestTml != null && latestTml.InWorld)
+                            ? (cliOrigin.X - ovX) + (latestTml.PlayerVx / Math.Max(1, latestTml.ScreenW)) * cliR.Width
+                            : float.NaN;
+                        wofCtrl.StartPlayerRooftop(winR, ovX, pOvX, (cmd, fi, vx, vy, dmg) => QueueCommand(cmd, fi, vx, vy, dmg), SpawnBurst);
                     }
                     if (trigTrash)
                     {
@@ -1444,7 +1450,7 @@ internal static class Program
                 smoothMouseVel = Vector2.Lerp(smoothMouseVel, instMouseVel, 0.42f);
                 bool mouseDown = (Win32.GetAsyncKeyState(0x01) & 0x8000) != 0; // VK_LBUTTON
 
-                if (shakeTime > 0f && !splitCtrl.IsActive)
+                if (shakeTime > 0f && !splitCtrl.IsActive && !wofMode)
                 {
                     shakeTime -= dt;
                     int sx = shakeTime > 0f ? (int)MathF.Round((float)(Rng.NextDouble() * 2.0 - 1.0) * shakeAmp * MathF.Min(1f, shakeTime / 0.22f)) : 0;
@@ -1461,9 +1467,10 @@ internal static class Program
                     }
                     RefreshWinRects();
                 }
-                else if (splitCtrl.IsActive)
+                else if (splitCtrl.IsActive || wofMode)
                 {
-                    shakeTime = 0f;
+                    // Never let Skeletron's origWinRect shake snapback fight EP03 split or EP05 Wall of Flesh window control!
+                    if (shakeTime > 0f) shakeTime = MathF.Max(0f, shakeTime - dt);
                 }
 
                 // 7. Compute coordinate transforms

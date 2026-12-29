@@ -329,7 +329,12 @@ public sealed class RealFirewallWindowController : IDisposable
         _curY = workR.Top + Math.Max(40, (workR.Height - _winH) / 2);
         _activeOnScreen = true;
         if (HasValidWindow)
+        {
+            // Size once on deploy so 60fps movement uses SWP_NOSIZE (zero WM_SIZE repaint flicker!)
+            Win32.SetWindowPos(_hwnd, IntPtr.Zero, (int)_curX, (int)_curY, _winW, _winH,
+                Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
             Win32.ShowWindow(_hwnd, Win32.SW_SHOWNOACTIVATE);
+        }
         UpdateFallbackCounter();
     }
 
@@ -343,7 +348,7 @@ public sealed class RealFirewallWindowController : IDisposable
             _knockVy += 1950f * dt;
             _curX += _knockVx * dt;
             _curY += _knockVy * dt;
-            Win32.SetWindowPos(_hwnd, overlayHwnd, (int)MathF.Round(_curX), (int)MathF.Round(_curY), _winW, _winH,
+            Win32.SetWindowPos(_hwnd, overlayHwnd, (int)MathF.Round(_curX), (int)MathF.Round(_curY), 0, 0,
                 Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW);
             if (_knockTimer >= 1.35f)
             {
@@ -354,9 +359,9 @@ public sealed class RealFirewallWindowController : IDisposable
             return;
         }
 
-        // Spring recoil physics when bullets hit the real Firewall window!
-        float spring = -_recoilOffsetX * 260f;
-        float damp = -_recoilVelX * 22f;
+        // Spring recoil physics when lasers hit the real Firewall window!
+        float spring = -_recoilOffsetX * 320f;
+        float damp = -_recoilVelX * 24f;
         _recoilVelX += (spring + damp) * dt;
         _recoilOffsetX = Math.Clamp(_recoilOffsetX + _recoilVelX * dt, -26f, 26f);
 
@@ -365,12 +370,12 @@ public sealed class RealFirewallWindowController : IDisposable
 
         int drawX = (int)MathF.Round(_curX + _recoilOffsetX);
         int drawY = (int)MathF.Round(_curY);
-        // Place directly below the transparent topmost Raylib overlay so Wall of Flesh's Hungry tentacles draw ON TOP of the real window border!
+        // Place directly below the transparent topmost Raylib overlay with SWP_NOSIZE -> silky 60fps glide, ZERO repaint flicker!
         IntPtr insertAfter = (overlayHwnd != IntPtr.Zero && Win32.IsWindow(overlayHwnd)) ? overlayHwnd : IntPtr.Zero;
         uint flags = insertAfter != IntPtr.Zero
-            ? (Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW)
-            : (Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW);
-        Win32.SetWindowPos(_hwnd, insertAfter, drawX, drawY, _winW, _winH, flags);
+            ? (Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW)
+            : (Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW);
+        Win32.SetWindowPos(_hwnd, insertAfter, drawX, drawY, 0, 0, flags);
     }
 
     public void OnBulletBlocked()
